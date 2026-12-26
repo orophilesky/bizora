@@ -373,7 +373,7 @@ export default function BizoraApp() {
                 className="type-button"
                 onClick={() => inputRef.current?.focus()}
               >
-                Type
+                Message
               </button>
               <button
                 type="button"
@@ -381,8 +381,24 @@ export default function BizoraApp() {
                 onClick={startMic}
                 aria-pressed={listening}
                 aria-label={listening ? "Listening in Hindi" : "Start Hindi microphone"}
+                title={listening ? "Listening..." : "Talk in Hindi"}
               >
-                {listening ? "Listening…" : "Talk · hi-IN"}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="22"
+                  height="22"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  <path d="M12 19v3" />
+                  <path d="M8 22h8" />
+                </svg>
               </button>
             </div>
             <div>
