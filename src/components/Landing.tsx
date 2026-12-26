@@ -96,7 +96,7 @@ export default function Landing() {
           <a href="#method">Method</a>
           <a href="#evidence">Evidence</a>
           <a href="#safe">Safe by design</a>
-          <Link href="/app" className="nav-cta">Open demo</Link>
+          <Link href="/login" className="nav-cta">Login</Link>
         </nav>
       </header>
 
@@ -117,7 +117,7 @@ export default function Landing() {
             and shows what still needs confirmation.
           </p>
           <div className="hero-actions">
-            <Link href="/app" className="primary-button">Try the demo</Link>
+            <Link href="/app" className="primary-button">Try Bizora</Link>
             <a href="#method" className="text-button">See the method</a>
           </div>
         </div>

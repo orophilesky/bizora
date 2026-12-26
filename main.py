@@ -3,8 +3,11 @@ from __future__ import annotations
 import json
 import os
 
+import firebase_admin
+from firebase_admin import auth as firebase_auth
+from firebase_admin import credentials
 from fastapi import FastAPI
-from fastapi import HTTPException
+from fastapi import Depends, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI
 from openai import OpenAIError
@@ -28,6 +31,48 @@ app.add_middleware(
 )
 
 
+def initialize_firebase() -> None:
+    try:
+        firebase_admin.get_app()
+        return
+    except ValueError:
+        pass
+
+    service_account_json = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+    if not service_account_json:
+        raise RuntimeError("FIREBASE_SERVICE_ACCOUNT_JSON is not configured.")
+
+    try:
+        service_account = json.loads(service_account_json)
+    except json.JSONDecodeError as caught:
+        raise RuntimeError("FIREBASE_SERVICE_ACCOUNT_JSON is invalid JSON.") from caught
+
+    firebase_admin.initialize_app(credentials.Certificate(service_account))
+
+
+def verify_firebase_token(authorization: str = Header(default="")) -> dict:
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Bearer Firebase ID token required.")
+
+    token = authorization.removeprefix("Bearer ").strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Firebase ID token is missing.")
+
+    try:
+        initialize_firebase()
+    except RuntimeError as caught:
+        raise HTTPException(status_code=503, detail=str(caught)) from caught
+
+    try:
+        return firebase_auth.verify_id_token(token)
+    except (
+        firebase_auth.InvalidIdTokenError,
+        firebase_auth.ExpiredIdTokenError,
+        firebase_auth.RevokedIdTokenError,
+    ) as caught:
+        raise HTTPException(status_code=401, detail="Invalid Firebase ID token.") from caught
+
+
 class ParseRequest(BaseModel):
     text: str
     current_facts: dict = Field(default_factory=dict)
@@ -44,17 +89,26 @@ class ChatRequest(BaseModel):
 
 
 @app.post("/api/parse")
-def parse_endpoint(request: ParseRequest) -> dict:
+def parse_endpoint(
+    request: ParseRequest,
+    _: dict = Depends(verify_firebase_token),
+) -> dict:
     return parse(request.text, request.current_facts)
 
 
 @app.post("/api/evaluate")
-def evaluate_endpoint(request: EvaluateRequest) -> dict:
+def evaluate_endpoint(
+    request: EvaluateRequest,
+    _: dict = Depends(verify_firebase_token),
+) -> dict:
     return evaluate(request.facts)
 
 
 @app.post("/api/chat")
-def chat_endpoint(request: ChatRequest) -> dict:
+def chat_endpoint(
+    request: ChatRequest,
+    _: dict = Depends(verify_firebase_token),
+) -> dict:
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         raise HTTPException(
