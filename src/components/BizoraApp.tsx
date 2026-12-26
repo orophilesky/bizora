@@ -67,8 +67,11 @@ const scenarios: Array<{ label: string; facts: Facts }> = [
 
 const apiBase = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
+const greetingPattern = /^(?:hello|hi|hey|namaste|namaskar)(?:\s+(?:there|ji|bhai|didi))?$/i;
+
 export default function BizoraApp() {
   const [facts, setFacts] = useState<Facts>(initialFacts);
+  const [providedFacts, setProvidedFacts] = useState<Facts>({});
   const [pack, setPack] = useState<Pack | null>(null);
   const [previousCategory, setPreviousCategory] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -111,6 +114,18 @@ export default function BizoraApp() {
     if (!text.trim()) return;
     setMessages((current) => [...current, { role: "user", text }]);
     setInput("");
+    const normalizedText = text.trim().replace(/[!.,?]+$/, "");
+    if (greetingPattern.test(normalizedText)) {
+      setError("");
+      setMessages((current) => [
+        ...current,
+        {
+          role: "ai",
+          text: "Welcome to Bizora! Tell me your business activity, organisation type, investment and turnover.",
+        },
+      ]);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -120,19 +135,57 @@ export default function BizoraApp() {
         body: JSON.stringify({ text, current_facts: facts }),
       });
       if (!response.ok) throw new Error(`Parse API returned ${response.status}`);
-      const result = (await response.json()) as { facts: Facts; changes: Record<string, unknown> };
+      const result = (await response.json()) as {
+        facts: Facts;
+        changes: Record<string, unknown>;
+        missing_units?: string[];
+      };
       const changeKeys = Object.keys(result.changes);
+      const nextProvidedFacts = {
+        ...providedFacts,
+        ...result.changes,
+      } as Facts;
+      setProvidedFacts(nextProvidedFacts);
       setFacts(result.facts);
+      let reply = changeKeys.length
+        ? `Facts updated: ${changeKeys.join(", ")}. Re-evaluating the readiness pack.`
+        : "I did not find a new fact. Please include the amount or confirm the missing item.";
+
+      await evaluateFacts(result.facts);
+
+      if (result.missing_units?.length) {
+        const fields = result.missing_units.join(" and ");
+        reply = `Please specify the unit for ${fields}: lakh, lac, crore or cr.`;
+      } else {
+        try {
+          const chatResponse = await fetch(`${apiBase}/api/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text,
+              current_facts: result.facts,
+              provided_facts: nextProvidedFacts,
+            }),
+          });
+          if (!chatResponse.ok) throw new Error(`Chat API returned ${chatResponse.status}`);
+          const chatResult = (await chatResponse.json()) as { reply: string };
+          reply = chatResult.reply;
+        } catch (chatCaught) {
+          setError(
+            chatCaught instanceof Error
+              ? `${chatCaught.message}. Showing the deterministic reply instead.`
+              : "Chat API unavailable. Showing the deterministic reply instead.",
+          );
+        }
+      }
+
       setMessages((current) => [
         ...current,
         {
           role: "ai",
-          text: changeKeys.length
-            ? `Facts updated: ${changeKeys.join(", ")}. Re-evaluating the readiness pack.`
-            : "I did not find a new fact. Please include the amount or confirm the missing item.",
+          text: reply,
         },
       ]);
-      await evaluateFacts(result.facts);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not parse the message.");
       setLoading(false);

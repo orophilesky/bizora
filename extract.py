@@ -4,21 +4,36 @@ import re
 from typing import Any
 
 
-def _cr(text: str, word: str) -> float | None:
+def _cr(text: str, word: str) -> tuple[float | None, bool] | None:
     pattern = (
         rf"(?:{word}|{word}s?)\s*(?:ka|ki|of)?\s*"
         rf"(?:is|hai|=|:|now|changed?\s+to|to)?\s*"
-        rf"(?:is|hai|=|:)?\s*(\d+(?:\.\d+)?)\s*(?:crore|cr)?"
+        rf"(?:is|hai|=|:)?\s*(\d+(?:\.\d+)?)\s*"
+        rf"(crore|करोड़|lakh|lac|cr|लाख)s?"
     )
     match = re.search(pattern, text, re.IGNORECASE)
     if not match:
-        return None
-    return float(match.group(1))
+        amount_pattern = (
+            rf"(?:{word}|{word}s?)\s*(?:ka|ki|of)?\s*"
+            rf"(?:is|hai|=|:|now|changed?\s+to|to)?\s*"
+            rf"(?:is|hai|=|:)?\s*(\d+(?:\.\d+)?)"
+        )
+        amount_match = re.search(amount_pattern, text, re.IGNORECASE)
+        if not amount_match:
+            return None
+        return None, True
+
+    amount = float(match.group(1))
+    unit = match.group(2).lower()
+    if unit in {"lakh", "lac", "लाख"}:
+        return amount / 100, False
+    return amount, False
 
 
 def parse(text: str, current_facts: dict[str, Any] | None = None) -> dict[str, Any]:
     facts = dict(current_facts or {})
     changes: dict[str, Any] = {}
+    missing_units: list[str] = []
     lowered = text.lower()
 
     def set_fact(key: str, value: Any) -> None:
@@ -41,14 +56,31 @@ def parse(text: str, current_facts: dict[str, Any] | None = None) -> dict[str, A
     elif "proprietor" in lowered:
         set_fact("organisation_type", "Proprietorship")
 
+    if "special category state" in lowered:
+        set_fact("state_category", "special")
+    elif "normal state" in lowered:
+        set_fact("state_category", "normal")
+
+    if "compulsory registration" in lowered:
+        set_fact("compulsory_registration", True)
+
+    if re.search(r"\bservices?\b", lowered):
+        set_fact("supply_type", "services")
+    elif re.search(r"\bgoods?\b", lowered):
+        set_fact("supply_type", "goods")
+
     investment = _cr(lowered, "investment")
-    if investment is not None:
-        set_fact("investment_cr", investment)
+    if investment is not None and investment[1]:
+        missing_units.append("investment")
+    elif investment is not None and investment[0] is not None:
+        set_fact("investment_cr", investment[0])
     elif re.search(r"\binvestment\b.*(?:unclear|unknown|pata nahi|not sure)", lowered):
         set_fact("investment_cr", None)
     turnover = _cr(lowered, "turnover")
-    if turnover is not None:
-        set_fact("turnover_cr", turnover)
+    if turnover is not None and turnover[1]:
+        missing_units.append("turnover")
+    elif turnover is not None and turnover[0] is not None:
+        set_fact("turnover_cr", turnover[0])
     elif re.search(r"\bturnover\b.*(?:unclear|unknown|pata nahi|not sure)", lowered):
         set_fact("turnover_cr", None)
 
@@ -94,4 +126,8 @@ def parse(text: str, current_facts: dict[str, Any] | None = None) -> dict[str, A
     if "not registered" in lowered:
         set_fact("already_registered", False)
 
-    return {"facts": facts, "changes": changes}
+    return {
+        "facts": facts,
+        "changes": changes,
+        "missing_units": missing_units,
+    }

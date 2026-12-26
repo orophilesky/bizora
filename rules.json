@@ -5,7 +5,26 @@
     "Medium": {"investment_cr": 125, "turnover_cr": 500}
   },
   "rule_source": "S.O. 1364(E), 21 Mar 2025",
-  "gst_threshold_turnover_cr": 40,
+  "gst_registration": {
+    "normal_states": {
+      "goods_lakh": 40,
+      "services_lakh": 20
+    },
+    "special_category_states": {
+      "rule": "Use a state-specific threshold. Ask for the state and confirm the applicable rule."
+    },
+    "compulsory_registration": {
+      "rule": "Compulsory registration applies independently of turnover threshold.",
+      "cases": [
+        "inter-state supply",
+        "e-commerce operator",
+        "casual taxable person",
+        "non-resident taxable person",
+        "reverse charge",
+        "TCS or TDS"
+      ]
+    }
+  },
   "documents": {
     "pan": "PAN card",
     "aadhaar": "Aadhaar details",

@@ -54,6 +54,19 @@ def _tier(investment: float | None, turnover: float | None) -> tuple[str, str]:
     return category, basis
 
 
+def _gst_threshold(facts: dict[str, Any]) -> float | None:
+    gst_rules = RULES["gst_registration"]
+    if facts.get("state_category") == "special":
+        return None
+
+    supply_type = facts.get("supply_type", "goods")
+    if supply_type == "services":
+        return gst_rules["normal_states"]["services_lakh"] / 100
+    if supply_type == "goods":
+        return gst_rules["normal_states"]["goods_lakh"] / 100
+    return None
+
+
 def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
     investment = _number(facts.get("investment_cr"))
     turnover = _number(facts.get("turnover_cr"))
@@ -84,13 +97,20 @@ def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
     gst_status = "Unresolved"
     gst_reason = "GSTIN status needs confirmation."
     gst_verified = bool(facts.get("gst_verified", False))
+    gst_threshold = _gst_threshold(facts)
     if facts.get("gstin"):
         gst_status = "Applicable"
         gst_reason = "GSTIN supplied."
-    elif turnover is not None and turnover > RULES["gst_threshold_turnover_cr"]:
+    elif facts.get("compulsory_registration"):
+        gst_status = "Conditional"
+        gst_reason = "Compulsory registration applies independently of the turnover threshold."
+    elif facts.get("state_category") == "special":
+        gst_status = "Unresolved"
+        gst_reason = "Special-category state threshold needs state-specific confirmation."
+    elif turnover is not None and gst_threshold is not None and turnover > gst_threshold:
         gst_status = "Conditional"
         gst_reason = "Turnover is above the GST threshold; confirm GSTIN."
-    elif turnover is not None:
+    elif turnover is not None and gst_threshold is not None:
         gst_status = "Not applicable"
         gst_reason = "Turnover is below the GST threshold."
     requirement("gst", "GSTIN", gst_status, gst_reason, gst_verified)
@@ -115,7 +135,7 @@ def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
             "note": "Already registered: confirm whether this is a correction or a fresh application.",
             "source": source,
         })
-    if turnover is not None and turnover > RULES["gst_threshold_turnover_cr"] and not facts.get("gstin"):
+    if turnover is not None and gst_threshold is not None and turnover > gst_threshold and not facts.get("gstin"):
         escalation.append({
             "note": "GST conflict: turnover exceeds the GST threshold but no GSTIN is present.",
             "source": source,

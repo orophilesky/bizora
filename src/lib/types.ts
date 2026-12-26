@@ -48,4 +48,7 @@ export type Facts = {
   pan_verified?: boolean;
   aadhaar_verified?: boolean;
   already_registered?: boolean;
+  supply_type?: "goods" | "services";
+  state_category?: "normal" | "special";
+  compulsory_registration?: boolean;
 };
