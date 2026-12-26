@@ -2,10 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { onAuthStateChanged } from "firebase/auth";
+import Image from "next/image";
 import type { Facts, Pack } from "@/lib/types";
-import { getFirebaseAuth } from "@/lib/firebase";
 import BrandLogo from "./BrandLogo";
 
 type ChatMessage = { role: "ai" | "user"; text: string };
@@ -79,18 +77,11 @@ const formatAmount = (value: number, unit: "lakh" | "crore" | undefined) => {
   return `${Number(displayValue.toFixed(6))} ${unit || "crore"}`;
 };
 
-async function getApiHeaders() {
-  const user = getFirebaseAuth().currentUser;
-  if (!user) throw new Error("Please login to continue.");
-  const token = await user.getIdToken();
-  return {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${token}`,
-  };
-}
+const apiHeaders = {
+  "Content-Type": "application/json",
+};
 
 export default function BizoraApp() {
-  const router = useRouter();
   const [facts, setFacts] = useState<Facts>(initialFacts);
   const [providedFacts, setProvidedFacts] = useState<Facts>({});
   const [pack, setPack] = useState<Pack | null>(null);
@@ -102,26 +93,8 @@ export default function BizoraApp() {
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
-  const [authReady, setAuthReady] = useState(false);
-  const [authError, setAuthError] = useState("");
   const packRef = useRef<Pack | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    try {
-      const unsubscribe = onAuthStateChanged(getFirebaseAuth(), (user) => {
-        if (!user) {
-          router.replace("/login");
-          return;
-        }
-        setAuthReady(true);
-      });
-      return unsubscribe;
-    } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "Firebase auth failed.";
-      queueMicrotask(() => setAuthError(message));
-    }
-  }, [router]);
 
   const evaluateFacts = useCallback(async (nextFacts: Facts) => {
     setLoading(true);
@@ -129,10 +102,9 @@ export default function BizoraApp() {
     setPreviousCategory(packRef.current?.category || null);
     try {
       if (!apiBase) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-      const headers = await getApiHeaders();
       const response = await fetch(`${apiBase}/api/evaluate`, {
         method: "POST",
-        headers,
+        headers: apiHeaders,
         body: JSON.stringify({ facts: nextFacts }),
       });
       if (!response.ok) throw new Error(`Evaluate API returned ${response.status}`);
@@ -148,10 +120,9 @@ export default function BizoraApp() {
   }, []);
 
   useEffect(() => {
-    if (!authReady) return;
     const timer = window.setTimeout(() => evaluateFacts(initialFacts), 0);
     return () => window.clearTimeout(timer);
-  }, [authReady, evaluateFacts]);
+  }, [evaluateFacts]);
 
   const parseAndEvaluate = async (text: string) => {
     if (!text.trim()) return;
@@ -173,10 +144,9 @@ export default function BizoraApp() {
     setError("");
     try {
       if (!apiBase) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-      const headers = await getApiHeaders();
       const response = await fetch(`${apiBase}/api/parse`, {
         method: "POST",
-        headers,
+        headers: apiHeaders,
         body: JSON.stringify({ text, current_facts: facts }),
       });
       if (!response.ok) throw new Error(`Parse API returned ${response.status}`);
@@ -203,10 +173,9 @@ export default function BizoraApp() {
         reply = `Please specify the unit for ${fields}: lakh, lac, crore or cr.`;
       } else {
         try {
-          const chatHeaders = await getApiHeaders();
           const chatResponse = await fetch(`${apiBase}/api/chat`, {
             method: "POST",
-            headers: chatHeaders,
+            headers: apiHeaders,
             body: JSON.stringify({
               text,
               current_facts: result.facts,
@@ -306,18 +275,6 @@ export default function BizoraApp() {
     return "24%";
   };
 
-  if (authError) {
-    return (
-      <main className="app-loading">
-        <p role="alert">{authError}</p>
-      </main>
-    );
-  }
-
-  if (!authReady) {
-    return <main className="app-loading"><p>Checking login...</p></main>;
-  }
-
   return (
     <main className="app-shell">
       <header className="app-nav">
@@ -354,7 +311,17 @@ export default function BizoraApp() {
           <div className="chat-list" aria-live="polite" aria-relevant="additions">
             {messages.map((message, index) => (
               <div className={`chat-row ${message.role}`} key={`${message.role}-${index}`}>
-                {message.role === "ai" && <div className="ai-avatar">AI</div>}
+                {message.role === "ai" && (
+                  <div className="ai-avatar" role="img" aria-label="Bizora">
+                    <Image
+                      src="/bizora-mark.png"
+                      alt=""
+                      width={40}
+                      height={40}
+                      unoptimized
+                    />
+                  </div>
+                )}
                 <div className="chat-bubble">{message.text}</div>
               </div>
             ))}
@@ -385,7 +352,7 @@ export default function BizoraApp() {
               >
                 <svg
                   aria-hidden="true"
-                  viewBox="0 0 24 24"
+                  viewBox="4 1 16 23"
                   width="24"
                   height="24"
                   fill="currentColor"
