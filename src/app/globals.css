@@ -1131,21 +1131,6 @@ a {
   letter-spacing: -0.03em;
 }
 
-.mic-button {
-  padding: 12px 16px;
-  border: 0;
-  border-radius: 999px;
-  color: #fff;
-  background: var(--blue);
-  font-size: 11px;
-  font-weight: 900;
-  cursor: pointer;
-}
-
-.mic-button.listening {
-  background: var(--red);
-}
-
 .rule-source {
   max-width: 260px;
   padding: 8px 12px;
@@ -1218,7 +1203,37 @@ a {
   text-transform: uppercase;
 }
 
-.chat-form > div {
+.chat-mode-switch {
+  display: flex;
+  gap: 10px;
+}
+
+.chat-mode-switch button {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.type-button {
+  border: 1px solid #d8dde5;
+  color: var(--ink);
+  background: #fff;
+}
+
+.voice-button {
+  border: 0;
+  color: #fff;
+  background: var(--blue);
+}
+
+.voice-button.listening {
+  background: var(--red);
+}
+
+.chat-form > div:not(.chat-mode-switch) {
   display: flex;
   gap: 10px;
 }
@@ -1233,7 +1248,7 @@ a {
   background: #fff;
 }
 
-.chat-form button {
+.chat-form button[type="submit"] {
   padding: 0 18px;
   border: 0;
   border-radius: 16px;
@@ -1717,11 +1732,11 @@ a {
     display: none;
   }
 
-  .chat-form > div {
+  .chat-form > div:not(.chat-mode-switch) {
     flex-direction: column;
   }
 
-  .chat-form button {
+  .chat-form button[type="submit"] {
     min-height: 46px;
   }
 }

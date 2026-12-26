@@ -105,6 +105,7 @@ export default function BizoraApp() {
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState("");
   const packRef = useRef<Pack | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
@@ -349,14 +350,6 @@ export default function BizoraApp() {
               <p className="label">Hinglish chat</p>
               <h1 id="chat-heading">Speak or type</h1>
             </div>
-            <button
-              type="button"
-              className={`mic-button ${listening ? "listening" : ""}`}
-              onClick={startMic}
-              aria-label={listening ? "Listening in Hindi" : "Start Hindi microphone"}
-            >
-              {listening ? "Listening…" : "Mic · hi-IN"}
-            </button>
           </div>
           <div className="chat-list" aria-live="polite" aria-relevant="additions">
             {messages.map((message, index) => (
@@ -373,10 +366,29 @@ export default function BizoraApp() {
               parseAndEvaluate(input);
             }}
           >
-            <label htmlFor="chat-input">Text fallback</label>
+            <label htmlFor="chat-input">Type or talk in Hinglish</label>
+            <div className="chat-mode-switch" role="group" aria-label="Chat input mode">
+              <button
+                type="button"
+                className="type-button"
+                onClick={() => inputRef.current?.focus()}
+              >
+                Type
+              </button>
+              <button
+                type="button"
+                className={`voice-button ${listening ? "listening" : ""}`}
+                onClick={startMic}
+                aria-pressed={listening}
+                aria-label={listening ? "Listening in Hindi" : "Start Hindi microphone"}
+              >
+                {listening ? "Listening…" : "Talk · hi-IN"}
+              </button>
+            </div>
             <div>
               <input
                 id="chat-input"
+                ref={inputRef}
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 placeholder="Example: turnover 12 crore"
