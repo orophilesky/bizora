@@ -16,13 +16,13 @@ class TranscribeEndpointTests(unittest.TestCase):
     def tearDown(self) -> None:
         main.app.dependency_overrides.clear()
 
-    def test_transcribe_requires_firebase_token(self) -> None:
+    def test_transcribe_allows_missing_firebase_token(self) -> None:
         response = self.client.post(
             "/api/transcribe",
-            files={"file": ("recording.webm", b"audio", "audio/webm")},
+            files={"file": ("recording.txt", b"audio", "text/plain")},
         )
 
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, 415)
 
     def test_firebase_verifier_rejects_anonymous_tokens(self) -> None:
         with (

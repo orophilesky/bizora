@@ -10,10 +10,6 @@ export default function HeroScene() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const mobile = window.matchMedia("(max-width: 820px)").matches;
-    if (reduced || mobile) return;
-
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 100);
     camera.position.z = 7;
@@ -36,7 +32,7 @@ export default function HeroScene() {
     const group = new THREE.Group();
     scene.add(group);
     const colors = [0x0066cc, 0xffd700, 0xe63946];
-    const geometry = new THREE.IcosahedronGeometry(0.55, 1);
+    const geometry = new THREE.SphereGeometry(0.55, 64, 64);
     colors.forEach((color, index) => {
       const mesh = new THREE.Mesh(
         geometry,
@@ -48,7 +44,11 @@ export default function HeroScene() {
           opacity: 0.72,
         }),
       );
-      mesh.position.set(index === 0 ? -4 : index === 1 ? 3.8 : 4.4, index === 0 ? 1.8 : index === 1 ? -1.7 : 2.4, -1.5 - index * 0.4);
+      mesh.position.set(
+        index === 0 ? -4 : index === 1 ? 3.8 : 4.4,
+        index === 0 ? 1.8 : index === 1 ? -1.7 : 2.4,
+        -1.5 - index * 0.4,
+      );
       mesh.scale.setScalar(index === 1 ? 0.7 : 1);
       group.add(mesh);
     });

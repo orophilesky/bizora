@@ -178,7 +178,15 @@ export default function Landing() {
 
       <section className="section safe-section" id="safe">
         <div className="safe-card">
-          <div className="trophy" aria-hidden="true">🏆</div>
+          <div className="safe-icon" aria-hidden="true">
+            <span className="safe-icon-dot safe-icon-dot-blue" />
+            <span className="safe-icon-dot safe-icon-dot-yellow" />
+            <span className="safe-icon-dot safe-icon-dot-red" />
+            <svg viewBox="0 0 32 32" focusable="false">
+              <path d="M16 3 27 7v8c0 7.2-4.5 11.9-11 14-6.5-2.1-11-6.8-11-14V7l11-4Z" />
+              <path d="m10.5 16.2 3.6 3.6 7.5-8" />
+            </svg>
+          </div>
           <p className="label">Safe by design</p>
           <h2>Never confuse guidance with an official decision.</h2>
           <p>

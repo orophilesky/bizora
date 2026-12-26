@@ -9,7 +9,7 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Bizora — Udyam readiness guidance",
+  title: "Bizora",
   description: "Deterministic Udyam readiness guidance for small businesses.",
   icons: {
     icon: [

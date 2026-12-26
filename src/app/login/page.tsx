@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import LoginPage from "@/components/LoginPage";
 
 export const metadata: Metadata = {
-  title: "Login — Bizora",
+  title: "Bizora",
   description: "Login to continue with Bizora.",
 };
 

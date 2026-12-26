@@ -64,6 +64,10 @@ export default function LoginPage() {
 
   return (
     <main className="login-page">
+      <div className="login-orb login-orb-blue" aria-hidden="true" />
+      <div className="login-orb login-orb-yellow" aria-hidden="true" />
+      <div className="login-orb login-orb-red" aria-hidden="true" />
+
       <header className="login-header">
         <Link href="/" className="nav-brand" aria-label="Bizora home">
           <BrandLogo />

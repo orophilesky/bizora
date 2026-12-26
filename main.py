@@ -75,6 +75,9 @@ def initialize_firebase() -> None:
 
 
 def verify_firebase_token(authorization: str = Header(default="")) -> dict:
+    if not authorization:
+        return {}
+
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Bearer Firebase ID token required.")
 

@@ -3,15 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { onAuthStateChanged } from "firebase/auth";
-import type { User } from "firebase/auth";
 import {
   getRecordingExtension,
   selectSupportedRecordingMimeType,
 } from "@/lib/audioRecorder";
 import type { Facts, Pack } from "@/lib/types";
-import { getFirebaseAuth } from "@/lib/firebase";
 import BrandLogo from "./BrandLogo";
 
 type ChatMessage = { role: "ai" | "user"; text: string };
@@ -73,27 +69,7 @@ const apiHeaders = {
   "Content-Type": "application/json",
 };
 
-async function getLoggedInUser(): Promise<User | null> {
-  const auth = getFirebaseAuth();
-  if (auth.currentUser) return auth.currentUser;
-
-  return new Promise((resolve) => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      unsubscribe();
-      resolve(user);
-    });
-  });
-}
-
-async function getTranscribeHeaders(user: User) {
-  const token = await user.getIdToken();
-  return {
-    Authorization: `Bearer ${token}`,
-  };
-}
-
 export default function BizoraApp() {
-  const router = useRouter();
   const [facts, setFacts] = useState<Facts>(initialFacts);
   const [providedFacts, setProvidedFacts] = useState<Facts>({});
   const [pack, setPack] = useState<Pack | null>(null);
@@ -273,12 +249,6 @@ export default function BizoraApp() {
     setError("");
     try {
       if (!apiBase) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-      const user = await getLoggedInUser();
-      if (!user) {
-        router.replace("/login");
-        throw new Error("Please login to use voice input.");
-      }
-      const headers = await getTranscribeHeaders(user);
       const formData = new FormData();
       const extension = getRecordingExtension(blob.type);
       if (!extension) {
@@ -288,7 +258,6 @@ export default function BizoraApp() {
 
       const response = await fetch(`${apiBase}/api/transcribe`, {
         method: "POST",
-        headers,
         body: formData,
       });
       if (!response.ok) {
@@ -324,11 +293,6 @@ export default function BizoraApp() {
     }
 
     setError("");
-    const user = await getLoggedInUser();
-    if (!user) {
-      router.replace("/login");
-      return;
-    }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setError("Audio recording is not supported in this browser. Use the text fallback.");
       return;
@@ -476,65 +440,72 @@ export default function BizoraApp() {
               parseAndEvaluate(input);
             }}
           >
-            <label htmlFor="chat-input">Type or talk in Hinglish</label>
-            <div className="chat-mode-switch" role="group" aria-label="Chat input mode">
-              <button
-                type="button"
-                className="type-button"
-                onClick={() => inputRef.current?.focus()}
-              >
-                Message
-              </button>
-              <button
-                type="button"
-                className={`voice-button ${voiceState === "recording" ? "listening" : ""}`}
-                onClick={startMic}
-                disabled={voiceState === "processing"}
-                aria-pressed={voiceState === "recording"}
-                aria-label={
-                  voiceState === "recording"
-                    ? "Stop recording"
-                    : voiceState === "processing"
-                      ? "Processing recording"
-                      : "Start Hindi microphone"
-                }
-                title={
-                  voiceState === "recording"
-                    ? "Stop recording"
-                    : voiceState === "processing"
-                      ? "Processing recording"
-                      : "Talk in Hindi"
-                }
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="4 1 16 23"
-                  width="24"
-                  height="24"
-                  fill="currentColor"
+            <label htmlFor="chat-input" className="chat-label">Type or talk in Hinglish</label>
+            <div className="chat-input-shell">
+              <input
+                id="chat-input"
+                ref={inputRef}
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                placeholder="Type or speak..."
+              />
+              {input.trim() ? (
+                <button
+                  type="submit"
+                  className="send-button"
+                  disabled={loading}
+                  aria-label="Send message"
+                  title="Send message"
                 >
-                  <path d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5a3.5 3.5 0 1 0-7 0v6a3.5 3.5 0 0 0 3.5 3.5Z" />
-                  <path d="M19 10.5a1 1 0 1 0-2 0A5 5 0 0 1 7 10.5a1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V21H8.5a1 1 0 1 0 0 2h7a1 1 0 1 0 0-2H13v-3.57a7 7 0 0 0 6-6.93Z" />
-                </svg>
-              </button>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26">
+                    <path d="M5 12h14M13 6l6 6-6 6" />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={`voice-button ${voiceState === "recording" ? "listening" : ""}`}
+                  onClick={startMic}
+                  disabled={voiceState === "processing"}
+                  aria-pressed={voiceState === "recording"}
+                  aria-label={
+                    voiceState === "recording"
+                      ? "Stop recording"
+                      : voiceState === "processing"
+                        ? "Processing recording"
+                        : "Start Hindi microphone"
+                  }
+                  title={
+                    voiceState === "recording"
+                      ? "Stop recording"
+                      : voiceState === "processing"
+                        ? "Processing recording"
+                        : "Talk in Hindi"
+                  }
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="4 1 16 23"
+                    width="24"
+                    height="24"
+                    fill="currentColor"
+                  >
+                    <path d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5a3.5 3.5 0 1 0-7 0v6a3.5 3.5 0 0 0 3.5 3.5Z" />
+                    <path d="M19 10.5a1 1 0 1 0-2 0A5 5 0 0 1 7 10.5a1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V21H8.5a1 1 0 1 0 0 2h7a1 1 0 1 0 0-2H13v-3.57a7 7 0 0 0 6-6.93Z" />
+                  </svg>
+                </button>
+              )}
             </div>
-            <p className="voice-status" aria-live="polite">
+            <p
+              className={`voice-status ${voiceState === "idle" ? "voice-status-empty" : ""}`}
+              aria-live="polite"
+            >
               {voiceState === "recording"
                 ? "Recording… tap the mic to stop (max 60 seconds)."
                 : voiceState === "processing"
                   ? "Processing your audio…"
                   : "Tap the mic to record in Hindi or Hinglish."}
             </p>
-            <div>
-              <input
-                id="chat-input"
-                ref={inputRef}
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                placeholder="Example: turnover 12 crore"
-              />
-              <button type="submit" disabled={loading}>Send</button>
-            </div>
           </form>
         </section>
 
