@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:audio": "node --test --experimental-strip-types src/lib/audioRecorder.test.mjs"
   },
   "dependencies": {
     "@types/three": "^0.188.0",

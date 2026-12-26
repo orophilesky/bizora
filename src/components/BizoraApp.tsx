@@ -6,6 +6,10 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import type { User } from "firebase/auth";
+import {
+  getRecordingExtension,
+  selectSupportedRecordingMimeType,
+} from "@/lib/audioRecorder";
 import type { Facts, Pack } from "@/lib/types";
 import { getFirebaseAuth } from "@/lib/firebase";
 import BrandLogo from "./BrandLogo";
@@ -276,11 +280,10 @@ export default function BizoraApp() {
       }
       const headers = await getTranscribeHeaders(user);
       const formData = new FormData();
-      const extension = blob.type.includes("mp4")
-        ? "mp4"
-        : blob.type.includes("ogg")
-          ? "ogg"
-          : "webm";
+      const extension = getRecordingExtension(blob.type);
+      if (!extension) {
+        throw new Error("Unsupported recording format.");
+      }
       formData.append("file", blob, `recording.${extension}`);
 
       const response = await fetch(`${apiBase}/api/transcribe`, {
@@ -340,18 +343,17 @@ export default function BizoraApp() {
         },
       });
       streamRef.current = stream;
-      const supportedTypes = [
-        "audio/webm;codecs=opus",
-        "audio/webm",
-        "audio/mp4",
-        "audio/ogg;codecs=opus",
-      ];
-      const mimeType = supportedTypes.find((type) =>
+      const mimeType = selectSupportedRecordingMimeType((type) =>
         MediaRecorder.isTypeSupported(type),
       );
+      if (!mimeType) {
+        setError("No supported audio recording format was found.");
+        stopStream();
+        return;
+      }
       const recorder = new MediaRecorder(
         stream,
-        mimeType ? { mimeType, audioBitsPerSecond: 128000 } : undefined,
+        { mimeType, audioBitsPerSecond: 128000 },
       );
       chunksRef.current = [];
       mediaRecorderRef.current = recorder;
@@ -365,7 +367,7 @@ export default function BizoraApp() {
       };
       recorder.onstop = () => {
         const blob = new Blob(chunksRef.current, {
-          type: recorder.mimeType || "audio/webm",
+          type: recorder.mimeType,
         });
         void transcribeRecording(blob);
       };

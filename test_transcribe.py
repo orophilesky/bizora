@@ -83,6 +83,76 @@ class TranscribeEndpointTests(unittest.TestCase):
         self.assertIn("Udyam", kwargs["prompt"])
         self.assertIn("kirana", kwargs["prompt"])
 
+    def test_transcribe_normalizes_content_types_and_matches_groq_extension(
+        self,
+    ) -> None:
+        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {}
+        formats = {
+            "audio/webm": "webm",
+            "audio/mp4": "mp4",
+            "audio/m4a": "m4a",
+            "audio/x-m4a": "m4a",
+            "audio/aac": "aac",
+            "audio/ogg": "ogg",
+            "audio/wav": "wav",
+            "audio/mpeg": "mp3",
+            "video/webm": "webm",
+            "video/mp4": "mp4",
+        }
+
+        with (
+            patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
+            patch("main.OpenAI") as openai_class,
+        ):
+            openai_class.return_value.audio.transcriptions.create.return_value.text = (
+                "test"
+            )
+            for content_type, extension in formats.items():
+                with self.subTest(content_type=content_type):
+                    response = self.client.post(
+                        "/api/transcribe",
+                        files={
+                            "file": (
+                                "original-name.bin",
+                                b"audio",
+                                f"{content_type};codecs=opus",
+                            )
+                        },
+                    )
+
+                    self.assertEqual(response.status_code, 200)
+                    kwargs = (
+                        openai_class.return_value.audio.transcriptions.create.call_args
+                        .kwargs
+                    )
+                    self.assertEqual(
+                        kwargs["file"],
+                        (f"recording.{extension}", b"audio", content_type),
+                    )
+
+    def test_transcribe_logs_received_content_type_for_unsupported_format(
+        self,
+    ) -> None:
+        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {}
+
+        with patch("main.logger.warning") as warning:
+            response = self.client.post(
+                "/api/transcribe",
+                files={
+                    "file": (
+                        "recording.bin",
+                        b"audio",
+                        "application/octet-stream; codecs=unknown",
+                    )
+                },
+            )
+
+        self.assertEqual(response.status_code, 415)
+        warning.assert_called_once_with(
+            "Unsupported audio format: received content-type %r",
+            "application/octet-stream; codecs=unknown",
+        )
+
     def test_transcribe_rejects_audio_over_size_limit(self) -> None:
         main.app.dependency_overrides[main.verify_firebase_token] = lambda: {}
 

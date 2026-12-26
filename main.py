@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 
 import firebase_admin
@@ -18,6 +19,7 @@ from extract import parse
 
 
 app = FastAPI(title="Bizora deterministic guidance API")
+logger = logging.getLogger(__name__)
 
 frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
 cors_origins = [frontend_url] if frontend_url else []
@@ -37,6 +39,20 @@ TRANSCRIPTION_PROMPT = (
     "words when relevant: Udyam, MSME, turnover, investment, lakh, crore, "
     "proprietorship, partnership, GST, kirana."
 )
+
+SUPPORTED_AUDIO_FORMATS = {
+    "audio/webm": "webm",
+    "audio/mp4": "mp4",
+    "audio/m4a": "m4a",
+    "audio/x-m4a": "m4a",
+    "audio/aac": "aac",
+    "audio/ogg": "ogg",
+    "audio/wav": "wav",
+    "audio/x-wav": "wav",
+    "audio/mpeg": "mp3",
+    "video/webm": "webm",
+    "video/mp4": "mp4",
+}
 
 
 def initialize_firebase() -> None:
@@ -127,14 +143,18 @@ async def transcribe_endpoint(
     file: UploadFile = File(...),
     _: dict = Depends(verify_firebase_token),
 ) -> dict:
-    if file.content_type not in {
-        "audio/webm",
-        "audio/mp4",
-        "audio/ogg",
-        "audio/mpeg",
-        "audio/wav",
-        "audio/x-wav",
-    }:
+    received_content_type = file.content_type
+    normalized_content_type = (
+        received_content_type.split(";", 1)[0].strip().lower()
+        if received_content_type
+        else ""
+    )
+    recording_extension = SUPPORTED_AUDIO_FORMATS.get(normalized_content_type)
+    if recording_extension is None:
+        logger.warning(
+            "Unsupported audio format: received content-type %r",
+            received_content_type,
+        )
         raise HTTPException(status_code=415, detail="Unsupported audio format.")
 
     try:
@@ -157,7 +177,7 @@ async def transcribe_endpoint(
             detail="OPENAI_API_KEY is not configured on the FastAPI server.",
         )
 
-    filename = file.filename or "recording.webm"
+    filename = f"recording.{recording_extension}"
     try:
         client = OpenAI(
             api_key=api_key,
@@ -165,7 +185,7 @@ async def transcribe_endpoint(
         )
         response = client.audio.transcriptions.create(
             model="whisper-large-v3",
-            file=(filename, audio, file.content_type),
+            file=(filename, audio, normalized_content_type),
             prompt=TRANSCRIPTION_PROMPT,
             response_format="json",
             language="hi",
