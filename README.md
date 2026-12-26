@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bizora
 
-## Getting Started
+Bizora is a guidance-only Udyam readiness demo. It does not submit, approve, certify,
+or make an official eligibility decision.
 
-First, run the development server:
+## Local development
+
+Terminal 1:
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Terminal 2:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+py -3 -m pip install -r requirements.txt
+py -3 -m uvicorn main:app --host 127.0.0.1 --port 8000
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Open:
 
-## Learn More
+- Frontend: http://localhost:3000
+- Demo: http://localhost:3000/app
+- API docs: http://localhost:8000/docs
 
-To learn more about Next.js, take a look at the following resources:
+## Environment variables
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Copy `.env.example` to `.env.local` for frontend development.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `NEXT_PUBLIC_API_URL`: FastAPI base URL. Use `http://localhost:8000` locally.
+- `CORS_ORIGINS`: comma-separated frontend origins allowed by FastAPI.
 
-## Deploy on Vercel
+For production, set `NEXT_PUBLIC_API_URL` in Vercel and `CORS_ORIGINS` on the
+FastAPI host.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Validation
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run lint
+npm run build
+py -3 evaluate.py
+```
+
+The 48-case Python suite is an internal text-based test set, not a speech benchmark.

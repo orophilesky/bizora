@@ -1,0 +1,17 @@
+{
+  "category_limits": {
+    "Micro": {"investment_cr": 2.5, "turnover_cr": 10},
+    "Small": {"investment_cr": 25, "turnover_cr": 100},
+    "Medium": {"investment_cr": 125, "turnover_cr": 500}
+  },
+  "rule_source": "S.O. 1364(E), 21 Mar 2025",
+  "gst_threshold_turnover_cr": 40,
+  "documents": {
+    "pan": "PAN card",
+    "aadhaar": "Aadhaar details",
+    "gstin": "GSTIN (when applicable)",
+    "organisation": "Organisation proof",
+    "investment": "Investment evidence",
+    "turnover": "Turnover evidence"
+  }
+}
