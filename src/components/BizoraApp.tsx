@@ -386,18 +386,12 @@ export default function BizoraApp() {
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 24 24"
-                  width="22"
-                  height="22"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                  width="24"
+                  height="24"
+                  fill="currentColor"
                 >
-                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                  <path d="M12 19v3" />
-                  <path d="M8 22h8" />
+                  <path d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5a3.5 3.5 0 1 0-7 0v6a3.5 3.5 0 0 0 3.5 3.5Z" />
+                  <path d="M19 10.5a1 1 0 1 0-2 0A5 5 0 0 1 7 10.5a1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V21H8.5a1 1 0 1 0 0 2h7a1 1 0 1 0 0-2H13v-3.57a7 7 0 0 0 6-6.93Z" />
                 </svg>
               </button>
             </div>

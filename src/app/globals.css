@@ -1225,12 +1225,17 @@ a {
 
 .voice-button {
   display: grid;
-  width: 44px;
+  width: 48px;
+  min-height: 48px;
   padding: 0;
   place-items: center;
   border: 0;
   color: #fff;
   background: var(--blue);
+}
+
+.voice-button svg {
+  display: block;
 }
 
 .voice-button.listening {
