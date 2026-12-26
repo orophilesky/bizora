@@ -1177,8 +1177,8 @@ a {
 
 .ai-avatar img {
   display: block;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   margin: 0;
   object-fit: contain;
 }
@@ -1261,6 +1261,18 @@ a {
 
 .voice-button.listening {
   background: var(--red);
+}
+
+.voice-button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.voice-status {
+  margin: 0;
+  color: #6b7280;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .chat-form > div:not(.chat-mode-switch) {

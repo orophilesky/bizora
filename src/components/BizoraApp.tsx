@@ -3,27 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { onAuthStateChanged } from "firebase/auth";
+import type { User } from "firebase/auth";
 import type { Facts, Pack } from "@/lib/types";
+import { getFirebaseAuth } from "@/lib/firebase";
 import BrandLogo from "./BrandLogo";
 
 type ChatMessage = { role: "ai" | "user"; text: string };
-
-type SpeechRecognitionInstance = {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  start: () => void;
-  stop: () => void;
-  onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-};
-
-type SpeechRecognitionResultEvent = {
-  results: ArrayLike<{ 0: { transcript: string } }>;
-};
-
-type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
+type VoiceState = "idle" | "recording" | "processing";
 
 const initialFacts: Facts = {
   activity: "Retail",
@@ -81,7 +69,27 @@ const apiHeaders = {
   "Content-Type": "application/json",
 };
 
+async function getLoggedInUser(): Promise<User | null> {
+  const auth = getFirebaseAuth();
+  if (auth.currentUser) return auth.currentUser;
+
+  return new Promise((resolve) => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      unsubscribe();
+      resolve(user);
+    });
+  });
+}
+
+async function getTranscribeHeaders(user: User) {
+  const token = await user.getIdToken();
+  return {
+    Authorization: `Bearer ${token}`,
+  };
+}
+
 export default function BizoraApp() {
+  const router = useRouter();
   const [facts, setFacts] = useState<Facts>(initialFacts);
   const [providedFacts, setProvidedFacts] = useState<Facts>({});
   const [pack, setPack] = useState<Pack | null>(null);
@@ -91,10 +99,14 @@ export default function BizoraApp() {
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [listening, setListening] = useState(false);
+  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [error, setError] = useState("");
   const packRef = useRef<Pack | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<number | null>(null);
 
   const evaluateFacts = useCallback(async (nextFacts: Facts) => {
     setLoading(true);
@@ -123,6 +135,22 @@ export default function BizoraApp() {
     const timer = window.setTimeout(() => evaluateFacts(initialFacts), 0);
     return () => window.clearTimeout(timer);
   }, [evaluateFacts]);
+
+  useEffect(() => {
+    return () => {
+      if (recordingTimerRef.current !== null) {
+        window.clearTimeout(recordingTimerRef.current);
+      }
+      const recorder = mediaRecorderRef.current;
+      if (recorder && recorder.state !== "inactive") {
+        recorder.ondataavailable = null;
+        recorder.onerror = null;
+        recorder.onstop = null;
+        recorder.stop();
+      }
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
 
   const parseAndEvaluate = async (text: string) => {
     if (!text.trim()) return;
@@ -216,35 +244,148 @@ export default function BizoraApp() {
     evaluateFacts(scenario.facts);
   };
 
-  const startMic = () => {
-    const speechWindow = window as unknown as {
-      SpeechRecognition?: SpeechRecognitionConstructor;
-      webkitSpeechRecognition?: SpeechRecognitionConstructor;
-    };
-    const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
-    if (!Recognition) {
-      setError("Speech recognition is not supported in this browser. Use the text fallback.");
+  const stopStream = () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  };
+
+  const stopRecording = () => {
+    if (recordingTimerRef.current !== null) {
+      window.clearTimeout(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === "inactive") {
+      stopStream();
+      setVoiceState("idle");
       return;
     }
-    const recognition = new Recognition();
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.lang = "hi-IN";
-    recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript || "";
-      setInput(transcript);
-    };
-    recognition.onerror = (event) => {
-      setError(`Mic error: ${event.error}. Use the text fallback.`);
-      setListening(false);
-    };
-    recognition.onend = () => setListening(false);
-    setListening(true);
+    setVoiceState("processing");
+    recorder.stop();
+  };
+
+  const transcribeRecording = async (blob: Blob) => {
+    setVoiceState("processing");
+    setError("");
     try {
-      recognition.start();
+      if (!apiBase) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
+      const user = await getLoggedInUser();
+      if (!user) {
+        router.replace("/login");
+        throw new Error("Please login to use voice input.");
+      }
+      const headers = await getTranscribeHeaders(user);
+      const formData = new FormData();
+      const extension = blob.type.includes("mp4")
+        ? "mp4"
+        : blob.type.includes("ogg")
+          ? "ogg"
+          : "webm";
+      formData.append("file", blob, `recording.${extension}`);
+
+      const response = await fetch(`${apiBase}/api/transcribe`, {
+        method: "POST",
+        headers,
+        body: formData,
+      });
+      if (!response.ok) {
+        const result = (await response.json()) as { detail?: string };
+        throw new Error(result.detail || `Transcription API returned ${response.status}`);
+      }
+      const result = (await response.json()) as { transcript: string };
+      const transcript = result.transcript.trim();
+      if (!transcript) throw new Error("Transcription returned an empty result.");
+      setInput((current) =>
+        [current.trim(), transcript].filter(Boolean).join(" "),
+      );
+      inputRef.current?.focus();
     } catch (caught) {
-      setListening(false);
-      setError(caught instanceof Error ? caught.message : "Could not start the microphone.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not transcribe the recording.",
+      );
+    } finally {
+      setVoiceState("idle");
+      mediaRecorderRef.current = null;
+      chunksRef.current = [];
+      stopStream();
+    }
+  };
+
+  const startMic = async () => {
+    if (voiceState === "processing") return;
+    if (voiceState === "recording") {
+      stopRecording();
+      return;
+    }
+
+    setError("");
+    const user = await getLoggedInUser();
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError("Audio recording is not supported in this browser. Use the text fallback.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      streamRef.current = stream;
+      const supportedTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+      ];
+      const mimeType = supportedTypes.find((type) =>
+        MediaRecorder.isTypeSupported(type),
+      );
+      const recorder = new MediaRecorder(
+        stream,
+        mimeType ? { mimeType, audioBitsPerSecond: 128000 } : undefined,
+      );
+      chunksRef.current = [];
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => {
+        setError("Recording failed. Please try again.");
+        setVoiceState("idle");
+        stopStream();
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, {
+          type: recorder.mimeType || "audio/webm",
+        });
+        void transcribeRecording(blob);
+      };
+      recorder.start(250);
+      setVoiceState("recording");
+      recordingTimerRef.current = window.setTimeout(stopRecording, 60_000);
+    } catch (caught) {
+      stopStream();
+      setVoiceState("idle");
+      const errorName = caught instanceof DOMException ? caught.name : "";
+      const messages: Record<string, string> = {
+        NotAllowedError: "Microphone permission denied. Allow microphone access and try again.",
+        PermissionDeniedError: "Microphone permission denied. Allow microphone access and try again.",
+        NotFoundError: "Microphone not found. Check your microphone and try again.",
+        NotReadableError: "Microphone is busy or unavailable. Close other apps and try again.",
+      };
+      setError(
+        messages[errorName] ||
+          (caught instanceof Error ? caught.message : "Could not start recording."),
+      );
     }
   };
 
@@ -344,11 +485,24 @@ export default function BizoraApp() {
               </button>
               <button
                 type="button"
-                className={`voice-button ${listening ? "listening" : ""}`}
+                className={`voice-button ${voiceState === "recording" ? "listening" : ""}`}
                 onClick={startMic}
-                aria-pressed={listening}
-                aria-label={listening ? "Listening in Hindi" : "Start Hindi microphone"}
-                title={listening ? "Listening..." : "Talk in Hindi"}
+                disabled={voiceState === "processing"}
+                aria-pressed={voiceState === "recording"}
+                aria-label={
+                  voiceState === "recording"
+                    ? "Stop recording"
+                    : voiceState === "processing"
+                      ? "Processing recording"
+                      : "Start Hindi microphone"
+                }
+                title={
+                  voiceState === "recording"
+                    ? "Stop recording"
+                    : voiceState === "processing"
+                      ? "Processing recording"
+                      : "Talk in Hindi"
+                }
               >
                 <svg
                   aria-hidden="true"
@@ -362,6 +516,13 @@ export default function BizoraApp() {
                 </svg>
               </button>
             </div>
+            <p className="voice-status" aria-live="polite">
+              {voiceState === "recording"
+                ? "Recording… tap the mic to stop (max 60 seconds)."
+                : voiceState === "processing"
+                  ? "Processing your audio…"
+                  : "Tap the mic to record in Hindi or Hinglish."}
+            </p>
             <div>
               <input
                 id="chat-input"

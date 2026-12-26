@@ -3,8 +3,11 @@ from __future__ import annotations
 import json
 import os
 
+import firebase_admin
+from firebase_admin import auth as firebase_auth
+from firebase_admin import credentials
 from fastapi import FastAPI
-from fastapi import HTTPException
+from fastapi import Depends, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI
 from openai import OpenAIError
@@ -26,6 +29,68 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+TRANSCRIPTION_PROMPT = (
+    "Indian accent, Hindi and Hinglish business speech. Output Roman Hinglish "
+    "only, with Hindi words written in English letters. Use these business "
+    "words when relevant: Udyam, MSME, turnover, investment, lakh, crore, "
+    "proprietorship, partnership, GST, kirana."
+)
+
+
+def initialize_firebase() -> None:
+    try:
+        firebase_admin.get_app()
+        return
+    except ValueError:
+        pass
+
+    service_account_json = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+    if not service_account_json:
+        raise RuntimeError("FIREBASE_SERVICE_ACCOUNT_JSON is not configured.")
+
+    try:
+        service_account = json.loads(service_account_json)
+    except json.JSONDecodeError as caught:
+        raise RuntimeError("FIREBASE_SERVICE_ACCOUNT_JSON is invalid JSON.") from caught
+
+    firebase_admin.initialize_app(credentials.Certificate(service_account))
+
+
+def verify_firebase_token(authorization: str = Header(default="")) -> dict:
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Bearer Firebase ID token required.")
+
+    token = authorization.removeprefix("Bearer ").strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Firebase ID token is missing.")
+
+    try:
+        initialize_firebase()
+    except RuntimeError as caught:
+        raise HTTPException(status_code=503, detail=str(caught)) from caught
+
+    try:
+        decoded_token = firebase_auth.verify_id_token(token)
+    except (
+        firebase_auth.InvalidIdTokenError,
+        firebase_auth.ExpiredIdTokenError,
+        firebase_auth.RevokedIdTokenError,
+    ) as caught:
+        raise HTTPException(status_code=401, detail="Invalid Firebase ID token.") from caught
+
+    firebase_claims = decoded_token.get("firebase", {})
+    if (
+        firebase_claims.get("sign_in_provider") == "anonymous"
+        or firebase_claims.get("sign_in_second_factor") == "anonymous"
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Anonymous Firebase tokens are not allowed.",
+        )
+
+    return decoded_token
 
 
 class ParseRequest(BaseModel):
@@ -55,6 +120,70 @@ def evaluate_endpoint(
     request: EvaluateRequest,
 ) -> dict:
     return evaluate(request.facts)
+
+
+@app.post("/api/transcribe")
+async def transcribe_endpoint(
+    file: UploadFile = File(...),
+    _: dict = Depends(verify_firebase_token),
+) -> dict:
+    if file.content_type not in {
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg",
+        "audio/mpeg",
+        "audio/wav",
+        "audio/x-wav",
+    }:
+        raise HTTPException(status_code=415, detail="Unsupported audio format.")
+
+    try:
+        audio = await file.read(MAX_AUDIO_BYTES + 1)
+    finally:
+        await file.close()
+
+    if len(audio) > MAX_AUDIO_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Audio file exceeds the 10 MB limit.",
+        )
+    if not audio:
+        raise HTTPException(status_code=400, detail="Audio file is empty.")
+
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="OPENAI_API_KEY is not configured on the FastAPI server.",
+        )
+
+    filename = file.filename or "recording.webm"
+    try:
+        client = OpenAI(
+            api_key=api_key,
+            base_url="https://api.groq.com/openai/v1",
+        )
+        response = client.audio.transcriptions.create(
+            model="whisper-large-v3",
+            file=(filename, audio, file.content_type),
+            prompt=TRANSCRIPTION_PROMPT,
+            response_format="json",
+            language="hi",
+        )
+    except OpenAIError as caught:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Transcription request failed: {caught}",
+        ) from caught
+
+    transcript = response.text.strip()
+    if not transcript:
+        raise HTTPException(
+            status_code=502,
+            detail="Transcription returned an empty result.",
+        )
+
+    return {"transcript": transcript}
 
 
 @app.post("/api/chat")
