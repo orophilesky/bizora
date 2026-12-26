@@ -65,7 +65,7 @@ const scenarios: Array<{ label: string; facts: Facts }> = [
   },
 ];
 
-const apiBase = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 
 const greetingPattern = /^(?:hello|hi|hey|namaste|namaskar)(?:\s+(?:there|ji|bhai|didi))?$/i;
 
@@ -88,6 +88,7 @@ export default function BizoraApp() {
     setError("");
     setPreviousCategory(packRef.current?.category || null);
     try {
+      if (!apiBase) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
       const response = await fetch(`${apiBase}/api/evaluate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -129,6 +130,7 @@ export default function BizoraApp() {
     setLoading(true);
     setError("");
     try {
+      if (!apiBase) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
       const response = await fetch(`${apiBase}/api/parse`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
