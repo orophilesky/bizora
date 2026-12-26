@@ -281,7 +281,9 @@ export default function BizoraApp() {
         </button>
       </header>
 
-      <div className="app-privacy">Session only. No real Aadhaar/PAN numbers. Facts are not stored.</div>
+      <div className="app-privacy">
+        Please do not enter Aadhaar, PAN or password in the app. Session only. Facts are not stored.
+      </div>
       {error && <div className="app-error" role="alert">{error}</div>}
 
       <section className="scenario-strip" aria-label="Scenario chips">
