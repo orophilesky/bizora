@@ -206,9 +206,6 @@ export default function Landing() {
           <a href="#top" aria-label="Instagram">ig</a>
         </div>
       </footer>
-      <div className="persistent-notice" role="status">
-        Guidance only. Not submitted to any government portal.
-      </div>
     </main>
   );
 }

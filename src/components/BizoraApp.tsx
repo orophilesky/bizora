@@ -431,9 +431,6 @@ export default function BizoraApp() {
         </section>
       </div>
 
-      <div className="persistent-notice" role="status">
-        Guidance only. Not submitted to any government portal.
-      </div>
     </main>
   );
 }
