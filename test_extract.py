@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from engine import evaluate
 from extract import parse
 
 
@@ -17,6 +18,8 @@ class ExtractUnitTests(unittest.TestCase):
             with self.subTest(text=text):
                 result = parse(text)
                 self.assertEqual(result["facts"][key], expected)
+                unit_key = "investment_unit" if key == "investment_cr" else "turnover_unit"
+                self.assertEqual(result["facts"][unit_key], "lakh")
                 self.assertEqual(result["missing_units"], [])
 
     def test_crore_and_cr_remain_crore(self) -> None:
@@ -29,6 +32,8 @@ class ExtractUnitTests(unittest.TestCase):
             with self.subTest(text=text):
                 result = parse(text)
                 self.assertEqual(result["facts"][key], expected)
+                unit_key = "investment_unit" if key == "investment_cr" else "turnover_unit"
+                self.assertEqual(result["facts"][unit_key], "crore")
                 self.assertEqual(result["missing_units"], [])
 
     def test_missing_unit_is_reported_without_changing_fact(self) -> None:
@@ -48,6 +53,15 @@ class ExtractUnitTests(unittest.TestCase):
         self.assertEqual(result["facts"]["supply_type"], "services")
         self.assertEqual(result["facts"]["state_category"], "special")
         self.assertTrue(result["facts"]["compulsory_registration"])
+
+    def test_engine_uses_original_unit_in_reason(self) -> None:
+        result = parse("turnover 30 lakh")
+        pack = evaluate(result["facts"])
+
+        turnover_requirement = next(
+            item for item in pack["requirements"] if item["key"] == "turnover"
+        )
+        self.assertEqual(turnover_requirement["reason"], "Turnover supplied in lakh.")
 
 
 if __name__ == "__main__":

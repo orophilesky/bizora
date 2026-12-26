@@ -41,6 +41,8 @@ export type Facts = {
   organisation_type?: string;
   investment_cr?: number;
   turnover_cr?: number;
+  investment_unit?: "lakh" | "crore";
+  turnover_unit?: "lakh" | "crore";
   pan?: string | null;
   aadhaar?: string | null;
   gstin?: string | null;

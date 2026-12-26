@@ -4,7 +4,7 @@ import re
 from typing import Any
 
 
-def _cr(text: str, word: str) -> tuple[float | None, bool] | None:
+def _cr(text: str, word: str) -> tuple[float | None, bool, str | None] | None:
     pattern = (
         rf"(?:{word}|{word}s?)\s*(?:ka|ki|of)?\s*"
         rf"(?:is|hai|=|:|now|changed?\s+to|to)?\s*"
@@ -21,13 +21,13 @@ def _cr(text: str, word: str) -> tuple[float | None, bool] | None:
         amount_match = re.search(amount_pattern, text, re.IGNORECASE)
         if not amount_match:
             return None
-        return None, True
+        return None, True, None
 
     amount = float(match.group(1))
     unit = match.group(2).lower()
     if unit in {"lakh", "lac", "लाख"}:
-        return amount / 100, False
-    return amount, False
+        return amount / 100, False, "lakh"
+    return amount, False, "crore"
 
 
 def parse(text: str, current_facts: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -74,6 +74,7 @@ def parse(text: str, current_facts: dict[str, Any] | None = None) -> dict[str, A
         missing_units.append("investment")
     elif investment is not None and investment[0] is not None:
         set_fact("investment_cr", investment[0])
+        set_fact("investment_unit", investment[2])
     elif re.search(r"\binvestment\b.*(?:unclear|unknown|pata nahi|not sure)", lowered):
         set_fact("investment_cr", None)
     turnover = _cr(lowered, "turnover")
@@ -81,6 +82,7 @@ def parse(text: str, current_facts: dict[str, Any] | None = None) -> dict[str, A
         missing_units.append("turnover")
     elif turnover is not None and turnover[0] is not None:
         set_fact("turnover_cr", turnover[0])
+        set_fact("turnover_unit", turnover[2])
     elif re.search(r"\bturnover\b.*(?:unclear|unknown|pata nahi|not sure)", lowered):
         set_fact("turnover_cr", None)
 

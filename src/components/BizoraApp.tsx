@@ -28,7 +28,9 @@ const initialFacts: Facts = {
   activity: "Retail",
   organisation_type: "Proprietorship",
   investment_cr: 1.2,
+  investment_unit: "crore",
   turnover_cr: 6,
+  turnover_unit: "crore",
   pan: "provided",
   aadhaar: "provided",
   gstin: null,
@@ -68,6 +70,11 @@ const scenarios: Array<{ label: string; facts: Facts }> = [
 const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 
 const greetingPattern = /^(?:hello|hi|hey|namaste|namaskar)(?:\s+(?:there|ji|bhai|didi))?$/i;
+
+const formatAmount = (value: number, unit: "lakh" | "crore" | undefined) => {
+  const displayValue = unit === "lakh" ? value * 100 : value;
+  return `${Number(displayValue.toFixed(6))} ${unit || "crore"}`;
+};
 
 export default function BizoraApp() {
   const [facts, setFacts] = useState<Facts>(initialFacts);
@@ -239,8 +246,18 @@ export default function BizoraApp() {
     () => [
       ["Activity", facts.activity || "Unresolved"],
       ["Organisation", facts.organisation_type || "Unresolved"],
-      ["Investment", facts.investment_cr === undefined ? "Unresolved" : `${facts.investment_cr} crore`],
-      ["Turnover", facts.turnover_cr === undefined ? "Unresolved" : `${facts.turnover_cr} crore`],
+      [
+        "Investment",
+        facts.investment_cr === undefined
+          ? "Unresolved"
+          : formatAmount(facts.investment_cr, facts.investment_unit),
+      ],
+      [
+        "Turnover",
+        facts.turnover_cr === undefined
+          ? "Unresolved"
+          : formatAmount(facts.turnover_cr, facts.turnover_unit),
+      ],
     ],
     [facts],
   );

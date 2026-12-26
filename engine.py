@@ -89,10 +89,12 @@ def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
                 "Organisation type is needed for the Udyam form." if not facts.get("organisation_type") else "Organisation type supplied.")
     requirement("activity", "Business activity", "Applicable" if facts.get("activity") else "Unresolved",
                 "Activity is needed to describe the enterprise." if not facts.get("activity") else "Activity supplied.")
+    investment_unit = facts.get("investment_unit", "crore")
+    turnover_unit = facts.get("turnover_unit", "crore")
     requirement("investment", "Investment basis", "Applicable" if investment is not None else "Unresolved",
-                "Investment basis is unresolved." if investment is None else "Investment supplied in crore.")
+                "Investment basis is unresolved." if investment is None else f"Investment supplied in {investment_unit}.")
     requirement("turnover", "Turnover basis", "Applicable" if turnover is not None else "Unresolved",
-                "Turnover basis is unresolved." if turnover is None else "Turnover supplied in crore.")
+                "Turnover basis is unresolved." if turnover is None else f"Turnover supplied in {turnover_unit}.")
 
     gst_status = "Unresolved"
     gst_reason = "GSTIN status needs confirmation."
