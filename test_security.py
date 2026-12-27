@@ -14,11 +14,15 @@ class SecurityTests(unittest.TestCase):
         self.client = TestClient(main.app)
         main.CHAT_RATE_LIMITER.reset()
         main.VOICE_RATE_LIMITER.reset()
+        main.CHAT_DAILY_LIMITER.reset()
+        main.VOICE_DAILY_LIMITER.reset()
 
     def tearDown(self) -> None:
         main.app.dependency_overrides.clear()
         main.CHAT_RATE_LIMITER.reset()
         main.VOICE_RATE_LIMITER.reset()
+        main.CHAT_DAILY_LIMITER.reset()
+        main.VOICE_DAILY_LIMITER.reset()
 
     def test_all_api_endpoints_require_firebase_token(self) -> None:
         requests = [
@@ -126,6 +130,88 @@ class SecurityTests(unittest.TestCase):
                 },
             )
             self.assertEqual(blocked.status_code, 429)
+
+    def test_chat_daily_limit_is_per_user(self) -> None:
+        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {
+            "uid": "daily-chat-user"
+        }
+        reply = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content="ok"),
+                )
+            ]
+        )
+
+        with (
+            patch.dict("os.environ", {
+                "OPENAI_API_KEY": "test-key",
+                "OPENAI_MODEL": "test-model",
+            }),
+            patch("main.OpenAI") as openai_class,
+        ):
+            openai_class.return_value.chat.completions.create.return_value = reply
+            for _ in range(main.CHAT_DAILY_LIMIT):
+                main.CHAT_RATE_LIMITER.reset()
+                response = self.client.post(
+                    "/api/chat",
+                    json={"text": "turnover kya hai"},
+                )
+                self.assertEqual(response.status_code, 200)
+
+            blocked = self.client.post(
+                "/api/chat",
+                json={"text": "turnover kya hai"},
+            )
+
+        self.assertEqual(blocked.status_code, 429)
+        self.assertEqual(
+            blocked.json()["detail"],
+            "Aaj ki chat limit khatam ho gayi. Kal phir try karein.",
+        )
+
+    def test_voice_daily_limit_is_per_user(self) -> None:
+        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {
+            "uid": "daily-voice-user"
+        }
+
+        with (
+            patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
+            patch("main.OpenAI") as openai_class,
+        ):
+            openai_class.return_value.audio.transcriptions.create.return_value.text = (
+                "test"
+            )
+            for _ in range(main.VOICE_DAILY_LIMIT):
+                main.VOICE_RATE_LIMITER.reset()
+                response = self.client.post(
+                    "/api/transcribe",
+                    files={
+                        "file": (
+                            "recording.webm",
+                            b"audio",
+                            "audio/webm",
+                        )
+                    },
+                )
+                self.assertEqual(response.status_code, 200)
+
+            blocked = self.client.post(
+                "/api/transcribe",
+                files={
+                    "file": (
+                        "recording.webm",
+                        b"audio",
+                        "audio/webm",
+                    )
+                },
+            )
+
+        self.assertEqual(blocked.status_code, 429)
+        self.assertEqual(
+            blocked.json()["detail"],
+            "Aaj ki voice limit khatam ho gayi. Kal phir try karein.",
+        )
 
     def test_chat_uses_backend_deterministic_pack(self) -> None:
         main.app.dependency_overrides[main.verify_firebase_token] = lambda: {

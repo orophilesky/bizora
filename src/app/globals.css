@@ -142,6 +142,7 @@ a {
   align-items: center;
   justify-content: center;
   padding: 0 24px;
+  border: 0;
   border-radius: 999px;
   color: #fff !important;
   background: var(--blue);
@@ -149,6 +150,7 @@ a {
   font-weight: 900;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  cursor: pointer;
   box-shadow: var(--shadow-blue);
   transition: transform 0.35s var(--ease), box-shadow 0.35s var(--ease);
 }
@@ -157,6 +159,12 @@ a {
 .primary-button:hover {
   transform: translateY(-3px);
   box-shadow: 0 24px 56px -12px rgba(0, 102, 204, 0.28);
+}
+
+.primary-button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+  transform: none;
 }
 
 .nav-cta:hover {
@@ -172,6 +180,18 @@ a {
   background:
     radial-gradient(circle at 12% 20%, rgba(0, 102, 204, 0.12), transparent 32%),
     linear-gradient(135deg, #fff 0%, #f8faff 52%, #fdfdff 100%);
+  animation: login-fade-in 260ms var(--ease) both;
+}
+
+@keyframes login-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .login-orb {
@@ -415,6 +435,39 @@ a {
   place-items: center;
   color: var(--body);
   background: #fff;
+}
+
+.auth-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.auth-loading .brand-logo {
+  width: 128px;
+  height: auto;
+}
+
+.auth-loading-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #d8dde5;
+  border-top-color: var(--blue);
+  border-radius: 50%;
+  animation: auth-spin 0.75s linear infinite;
+}
+
+.auth-loading small {
+  color: var(--body);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+@keyframes auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .login-submit:hover {

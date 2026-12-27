@@ -89,8 +89,10 @@ The `/app` route is protected in the browser with Firebase Authentication.
 The frontend sends a Firebase ID token on every API request, and all FastAPI
 endpoints require a valid Firebase ID token.
 
-Chat and voice requests have per-user rate limits. Chat messages are limited to
-4,000 characters, and uploaded audio is limited to 10 MB.
+Chat and voice requests have per-user minute and daily limits: 10 chat and 5
+voice requests per minute, plus 30 chat and 15 voice requests per 24 hours.
+Chat messages are limited to 4,000 characters, and uploaded audio is limited to
+10 MB.
 
 ## Environment variable reference
 

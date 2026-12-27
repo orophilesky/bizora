@@ -28,6 +28,10 @@ CHAT_RATE_LIMIT = 10
 CHAT_RATE_WINDOW_SECONDS = 60
 VOICE_RATE_LIMIT = 5
 VOICE_RATE_WINDOW_SECONDS = 60
+CHAT_DAILY_LIMIT = 30
+CHAT_DAILY_WINDOW_SECONDS = 24 * 60 * 60
+VOICE_DAILY_LIMIT = 15
+VOICE_DAILY_WINDOW_SECONDS = 24 * 60 * 60
 TRANSCRIPTION_PROMPT = (
     "Indian accent, Hindi and Hinglish business speech. Output Roman Hinglish "
     "only, with Hindi words written in English letters. Use these business "
@@ -82,6 +86,8 @@ class RateLimiter:
 
 CHAT_RATE_LIMITER = RateLimiter()
 VOICE_RATE_LIMITER = RateLimiter()
+CHAT_DAILY_LIMITER = RateLimiter()
+VOICE_DAILY_LIMITER = RateLimiter()
 
 
 def create_app(
@@ -189,6 +195,7 @@ def _enforce_rate_limit(
     limiter: RateLimiter,
     limit: int,
     window_seconds: int,
+    detail: str,
 ) -> None:
     if not limiter.check(
         _rate_limit_key(firebase_claims),
@@ -197,7 +204,7 @@ def _enforce_rate_limit(
     ):
         raise HTTPException(
             status_code=429,
-            detail="Too many requests. Please try again later.",
+            detail=detail,
         )
 
 
@@ -209,6 +216,14 @@ def enforce_chat_rate_limit(
         CHAT_RATE_LIMITER,
         CHAT_RATE_LIMIT,
         CHAT_RATE_WINDOW_SECONDS,
+        "Abhi bahut chat requests ho gayi. Thoda baad mein try karein.",
+    )
+    _enforce_rate_limit(
+        firebase_claims,
+        CHAT_DAILY_LIMITER,
+        CHAT_DAILY_LIMIT,
+        CHAT_DAILY_WINDOW_SECONDS,
+        "Aaj ki chat limit khatam ho gayi. Kal phir try karein.",
     )
 
 
@@ -220,6 +235,14 @@ def enforce_voice_rate_limit(
         VOICE_RATE_LIMITER,
         VOICE_RATE_LIMIT,
         VOICE_RATE_WINDOW_SECONDS,
+        "Abhi bahut voice requests ho gayi. Thoda baad mein try karein.",
+    )
+    _enforce_rate_limit(
+        firebase_claims,
+        VOICE_DAILY_LIMITER,
+        VOICE_DAILY_LIMIT,
+        VOICE_DAILY_WINDOW_SECONDS,
+        "Aaj ki voice limit khatam ho gayi. Kal phir try karein.",
     )
 
 

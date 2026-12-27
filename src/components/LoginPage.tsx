@@ -127,7 +127,7 @@ export default function LoginPage() {
           <p className="label">Welcome to Bizora</p>
           <h1 id="login-title">Continue your Udyam readiness journey.</h1>
           <p>
-            App use karne ke liye Google ya email se login karein.
+            Sign in to access Bizora and keep your business guidance in one place.
           </p>
         </div>
 

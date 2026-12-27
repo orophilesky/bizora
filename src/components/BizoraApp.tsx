@@ -228,7 +228,12 @@ export default function BizoraApp() {
               provided_facts: nextProvidedFacts,
             }),
           });
-          if (!chatResponse.ok) throw new Error(`Chat API returned ${chatResponse.status}`);
+          if (!chatResponse.ok) {
+            const chatError = (await chatResponse.json()) as { detail?: string };
+            throw new Error(
+              chatError.detail || `Chat API returned ${chatResponse.status}`,
+            );
+          }
           const chatResult = (await chatResponse.json()) as { reply: string };
           reply = chatResult.reply;
         } catch (chatCaught) {
@@ -435,7 +440,15 @@ export default function BizoraApp() {
   };
 
   if (authChecking) {
-    return <main className="app-loading">Checking your login…</main>;
+    return (
+      <main className="app-loading">
+        <div className="auth-loading" role="status" aria-live="polite">
+          <BrandLogo />
+          <span className="auth-loading-spinner" aria-hidden="true" />
+          <small>Checking your login…</small>
+        </div>
+      </main>
+    );
   }
 
   return (

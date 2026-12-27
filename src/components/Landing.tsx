@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Lenis from "lenis";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { onAuthStateChanged } from "firebase/auth";
+import { getFirebaseAuth } from "@/lib/firebase";
 import BrandLogo from "./BrandLogo";
 import HeroScene from "./HeroScene";
 import ProductScene from "./ProductScene";
@@ -25,6 +28,23 @@ const steps = [
 ];
 
 export default function Landing() {
+  const router = useRouter();
+  const [authStatus, setAuthStatus] = useState<
+    "checking" | "authenticated" | "logged-out"
+  >("checking");
+
+  useEffect(() => {
+    return onAuthStateChanged(
+      getFirebaseAuth(),
+      (user) => {
+        setAuthStatus(user ? "authenticated" : "logged-out");
+      },
+      () => {
+        setAuthStatus("logged-out");
+      },
+    );
+  }, []);
+
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -117,7 +137,19 @@ export default function Landing() {
             and shows what still needs confirmation.
           </p>
           <div className="hero-actions">
-            <Link href="/app" className="primary-button">Try Bizora</Link>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={authStatus === "checking"}
+              aria-busy={authStatus === "checking"}
+              onClick={() =>
+                router.push(
+                  authStatus === "authenticated" ? "/app" : "/login",
+                )
+              }
+            >
+              {authStatus === "checking" ? "Checking…" : "Try Bizora"}
+            </button>
             <a href="#method" className="text-button">See the method</a>
           </div>
         </div>
