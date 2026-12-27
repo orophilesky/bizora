@@ -38,6 +38,13 @@ class GstRulesTests(unittest.TestCase):
         self.assertEqual(special["requirements"][4]["status"], "Unresolved")
         self.assertEqual(compulsory["requirements"][4]["status"], "Conditional")
 
+    def test_gst_requirements_use_the_gst_source(self) -> None:
+        pack = evaluate({"turnover_cr": 0.5, "supply_type": "goods"})
+        gst_source = RULES["gst_registration"]["rule_source"]
+
+        self.assertEqual(pack["requirements"][4]["source"], gst_source)
+        self.assertEqual(pack["documents"][2]["source"], gst_source)
+
 
 if __name__ == "__main__":
     unittest.main()

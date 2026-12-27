@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { onAuthStateChanged, signOut } from "firebase/auth";
 import {
   getRecordingExtension,
   selectSupportedRecordingMimeType,
 } from "@/lib/audioRecorder";
 import type { Facts, Pack } from "@/lib/types";
+import { getFirebaseAuth } from "@/lib/firebase";
 import BrandLogo from "./BrandLogo";
 
 type ChatMessage = { role: "ai" | "user"; text: string };
@@ -70,6 +73,7 @@ const apiHeaders = {
 };
 
 export default function BizoraApp() {
+  const router = useRouter();
   const [facts, setFacts] = useState<Facts>(initialFacts);
   const [providedFacts, setProvidedFacts] = useState<Facts>({});
   const [pack, setPack] = useState<Pack | null>(null);
@@ -81,12 +85,31 @@ export default function BizoraApp() {
   const [loading, setLoading] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [error, setError] = useState("");
+  const [authChecking, setAuthChecking] = useState(true);
   const packRef = useRef<Pack | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const recordingTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(
+      getFirebaseAuth(),
+      (user) => {
+        if (!user) {
+          router.replace("/login");
+          return;
+        }
+        setAuthChecking(false);
+      },
+      () => {
+        setError("Could not verify your login.");
+        setAuthChecking(false);
+      },
+    );
+    return unsubscribe;
+  }, [router]);
 
   const evaluateFacts = useCallback(async (nextFacts: Facts) => {
     setLoading(true);
@@ -375,12 +398,28 @@ export default function BizoraApp() {
     [facts],
   );
 
+  const handleLogout = async () => {
+    setError("");
+    try {
+      await signOut(getFirebaseAuth());
+      router.replace("/login");
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not log out.",
+      );
+    }
+  };
+
   const statusWidth = (status: string) => {
     if (status === "Applicable") return "82%";
     if (status === "Conditional") return "54%";
     if (status === "Unresolved") return "68%";
     return "24%";
   };
+
+  if (authChecking) {
+    return <main className="app-loading">Checking your login…</main>;
+  }
 
   return (
     <main className="app-shell">
@@ -389,13 +428,20 @@ export default function BizoraApp() {
           <BrandLogo />
           <span className="category-tag">Working demo</span>
         </Link>
-        <button type="button" className="print-button" onClick={() => window.print()}>
-          Print / PDF
-        </button>
+        <div className="app-nav-actions">
+          <button type="button" className="print-button" onClick={() => window.print()}>
+            Print / PDF
+          </button>
+          <button type="button" className="logout-button" onClick={handleLogout}>
+            Logout
+          </button>
+        </div>
       </header>
 
       <div className="app-privacy">
-        Please do not enter Aadhaar, PAN or password in the app. Session only. Facts are not stored.
+        Please do not enter Aadhaar, PAN or password. Text and voice are sent to
+        Groq for processing. Login data is stored by Firebase. Bizora does not
+        intentionally store chat or facts in its own database.
       </div>
       {error && <div className="app-error" role="alert">{error}</div>}
 

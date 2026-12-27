@@ -69,6 +69,10 @@ OPENAI_MODEL=
 FIREBASE_SERVICE_ACCOUNT_JSON=
 ```
 
+The backend uses the `OPENAI_API_KEY` variable name for the Groq API key because
+the Groq endpoint is OpenAI-compatible. `OPENAI_MODEL` is the Groq chat model
+name. Do not add either value to the frontend.
+
 `FIREBASE_SERVICE_ACCOUNT_JSON` must contain the complete downloaded service
 account JSON as a server-only environment variable. It must not be prefixed
 with `NEXT_PUBLIC_`, committed to Git, or placed in frontend environment files.
@@ -80,9 +84,10 @@ Local URLs:
 - Protected demo: http://localhost:3000/app
 - API docs: http://localhost:8000/docs
 
-The frontend sends the Firebase ID token in the `Authorization: Bearer` header
-for `/api/parse`, `/api/evaluate`, and `/api/chat`. Requests without a valid
-Firebase ID token are rejected by FastAPI.
+The `/app` route is protected in the browser with Firebase Authentication.
+The frontend does not currently attach a Firebase ID token to API requests,
+and the FastAPI endpoints for parse, evaluate, and chat do not enforce backend
+authentication.
 
 ## Environment variable reference
 
@@ -107,7 +112,7 @@ Set:
 
 - `FRONTEND_URL`: exact deployed frontend origin, used for CORS.
 - `OPENAI_API_KEY`: server-only API key.
-- `OPENAI_MODEL`: server-only model name.
+- `OPENAI_MODEL`: server-only Groq model name.
 - `FIREBASE_SERVICE_ACCOUNT_JSON`: complete Firebase Admin service account JSON.
 
 Do not add any `FIREBASE_SERVICE_ACCOUNT_JSON` or `OPENAI_API_KEY` value to
@@ -123,6 +128,20 @@ Vercel, because those are backend secrets.
 - Firebase Web app configuration is client configuration, but service account
   credentials are secrets.
 - Rotate any credential immediately if it is accidentally committed or shared.
+
+## Data handling and rule verification
+
+- Text and voice are sent to Groq for processing.
+- Login data is stored by Firebase.
+- Bizora does not intentionally store chat or facts in its own database.
+- MSME limits should be checked against the Ministry of MSME's official
+  [S.O. 1364(E), 21 March 2025 notification](https://msme.gov.in/sites/default/files/SO1364E.pdf).
+- GST registration thresholds should be checked against the official
+  [GST portal](https://www.gst.gov.in/) or a qualified CA. The app keeps the
+  current normal-state values of ₹40 lakh for goods and ₹20 lakh for services,
+  and asks for confirmation for special-category states.
+- The app remains guidance only and does not submit, approve, certify, or make
+  an official eligibility decision.
 
 ## Validation
 

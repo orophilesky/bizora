@@ -190,12 +190,13 @@ export default function Landing() {
           <p className="label">Safe by design</p>
           <h2>Never confuse guidance with an official decision.</h2>
           <p>
-            Bizora does not submit, approve, certify, or register anything. It keeps facts in
-            memory for the session only, separates rule explanations from model text, and
-            escalates uncertainty to a human.
+            Bizora does not submit, approve, certify, or register anything. Text and voice
+            are sent to Groq for processing, login data is stored by Firebase, and Bizora
+            does not intentionally store chat or facts in its own database.
           </p>
           <div className="safe-pills">
-            <span>No real personal data</span>
+            <span>Text & voice sent to Groq</span>
+            <span>Login data stored by Firebase</span>
             <span>Visible rule source</span>
             <span>Human escalation</span>
           </div>

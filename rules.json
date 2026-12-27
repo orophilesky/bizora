@@ -6,6 +6,7 @@
   },
   "rule_source": "S.O. 1364(E), 21 Mar 2025",
   "gst_registration": {
+    "rule_source": "Official GST portal / GST Act 2017",
     "normal_states": {
       "goods_lakh": 40,
       "services_lakh": 20

@@ -72,16 +72,24 @@ def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
     turnover = _number(facts.get("turnover_cr"))
     category, category_basis = _tier(investment, turnover)
     source = RULES["rule_source"]
+    gst_source = RULES["gst_registration"]["rule_source"]
 
     requirements = []
 
-    def requirement(key: str, label: str, status: str, reason: str, verified: bool = True) -> None:
+    def requirement(
+        key: str,
+        label: str,
+        status: str,
+        reason: str,
+        verified: bool = True,
+        rule_source: str = source,
+    ) -> None:
         requirements.append({
             "key": key,
             "label": label,
             "status": status,
             "reason": reason,
-            "source": source,
+            "source": rule_source,
             "verified": verified,
         })
 
@@ -115,7 +123,14 @@ def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
     elif turnover is not None and gst_threshold is not None:
         gst_status = "Not applicable"
         gst_reason = "Turnover is below the GST threshold."
-    requirement("gst", "GSTIN", gst_status, gst_reason, gst_verified)
+    requirement(
+        "gst",
+        "GSTIN",
+        gst_status,
+        gst_reason,
+        gst_verified,
+        gst_source,
+    )
 
     pan_status = "Applicable" if facts.get("pan") else "Unresolved"
     requirement("pan", "PAN", pan_status, "PAN is missing." if not facts.get("pan") else "PAN supplied.", bool(facts.get("pan_verified", False)))
@@ -129,7 +144,13 @@ def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
         status = "ready" if present else "missing"
         if key == "gstin" and gst_status == "Not applicable":
             status = "not-needed"
-        documents.append({"key": key, "label": label, "status": status, "source": source})
+        document_source = gst_source if key == "gstin" else source
+        documents.append({
+            "key": key,
+            "label": label,
+            "status": status,
+            "source": document_source,
+        })
 
     escalation: list[dict[str, str]] = []
     if facts.get("already_registered"):
@@ -140,7 +161,7 @@ def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
     if turnover is not None and gst_threshold is not None and turnover > gst_threshold and not facts.get("gstin"):
         escalation.append({
             "note": "GST conflict: turnover exceeds the GST threshold but no GSTIN is present.",
-            "source": source,
+            "source": gst_source,
         })
     if investment is None:
         escalation.append({

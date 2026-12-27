@@ -1,11 +1,12 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FirebaseError } from "firebase/app";
 import {
   GoogleAuthProvider,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
 } from "firebase/auth";
@@ -15,11 +16,14 @@ import BrandLogo from "./BrandLogo";
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setStatus("");
     setLoading(true);
 
     const form = new FormData(event.currentTarget);
@@ -44,6 +48,7 @@ export default function LoginPage() {
 
   async function handleGoogleLogin() {
     setError("");
+    setStatus("");
     setLoading(true);
 
     try {
@@ -56,6 +61,36 @@ export default function LoginPage() {
           : caught instanceof Error
             ? caught.message
             : "Could not login with Google.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleForgotPassword() {
+    const email = emailRef.current?.value.trim() || "";
+    setError("");
+    setStatus("");
+
+    if (!email) {
+      setError("Enter your email address first.");
+      emailRef.current?.focus();
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await sendPasswordResetEmail(getFirebaseAuth(), email);
+      setStatus(
+        "If an account exists for this email, a password reset link has been sent.",
+      );
+    } catch (caught) {
+      setError(
+        caught instanceof FirebaseError
+          ? firebaseErrorMessage(caught.code)
+          : caught instanceof Error
+            ? caught.message
+            : "Could not send the password reset email.",
       );
     } finally {
       setLoading(false);
@@ -92,6 +127,7 @@ export default function LoginPage() {
           <input
             id="email"
             name="email"
+            ref={emailRef}
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
@@ -109,9 +145,19 @@ export default function LoginPage() {
           />
 
           {error && <p className="login-error" role="alert">{error}</p>}
+          {status && <p className="login-status" role="status">{status}</p>}
 
           <button type="submit" className="login-submit" disabled={loading}>
             {loading ? "Please wait..." : "Login"}
+          </button>
+
+          <button
+            type="button"
+            className="forgot-password"
+            onClick={handleForgotPassword}
+            disabled={loading}
+          >
+            Forgot password?
           </button>
 
           <div className="login-divider"><span>or</span></div>
@@ -140,6 +186,7 @@ function firebaseErrorMessage(code: string) {
     case "auth/wrong-password":
       return "Email or password is incorrect.";
     case "auth/invalid-email":
+    case "auth/missing-email":
       return "Enter a valid email address.";
     case "auth/popup-closed-by-user":
       return "Google login popup was closed.";
