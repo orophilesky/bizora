@@ -1679,6 +1679,10 @@ a {
   background: var(--red);
 }
 
+.status-missing .progress i {
+  background: var(--red);
+}
+
 .status-not-applicable .progress i {
   background: #9ca3af;
 }

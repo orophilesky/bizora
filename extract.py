@@ -5,8 +5,9 @@ from typing import Any
 
 
 def _cr(text: str, word: str) -> tuple[float | None, bool, str | None] | None:
+    word_pattern = rf"(?:{word}|investement)" if word == "investment" else word
     pattern = (
-        rf"(?:{word}|{word}s?)\s*(?:ka|ki|of)?\s*"
+        rf"(?:{word_pattern}|{word}s?)\s*(?:ka|ki|of)?\s*"
         rf"(?:is|hai|=|:|now|changed?\s+to|to)?\s*"
         rf"(?:is|hai|=|:)?\s*(\d+(?:\.\d+)?)\s*"
         rf"(crore|करोड़|lakh|lac|cr|लाख)s?"
@@ -14,7 +15,7 @@ def _cr(text: str, word: str) -> tuple[float | None, bool, str | None] | None:
     match = re.search(pattern, text, re.IGNORECASE)
     if not match:
         amount_pattern = (
-            rf"(?:{word}|{word}s?)\s*(?:ka|ki|of)?\s*"
+            rf"(?:{word_pattern}|{word}s?)\s*(?:ka|ki|of)?\s*"
             rf"(?:is|hai|=|:|now|changed?\s+to|to)?\s*"
             rf"(?:is|hai|=|:)?\s*(\d+(?:\.\d+)?)"
         )
@@ -41,7 +42,10 @@ def parse(text: str, current_facts: dict[str, Any] | None = None) -> dict[str, A
             facts[key] = value
             changes[key] = value
 
-    activity_match = re.search(r"(?:activity|business|kaam)\s*(?:is|hai|=|:)?\s*([a-z ]{3,40})", lowered)
+    activity_match = re.search(
+        r"(?:activity|kaam)\s*(?:is|hai|=|:)?\s*([a-z ]{3,40})",
+        lowered,
+    )
     if activity_match:
         set_fact("activity", activity_match.group(1).strip())
 

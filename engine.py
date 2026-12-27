@@ -93,15 +93,15 @@ def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
             "verified": verified,
         })
 
-    requirement("organisation", "Organisation type", "Applicable" if facts.get("organisation_type") else "Unresolved",
+    requirement("organisation", "Organisation type", "Applicable" if facts.get("organisation_type") else "Missing",
                 "Organisation type is needed for the Udyam form." if not facts.get("organisation_type") else "Organisation type supplied.")
-    requirement("activity", "Business activity", "Applicable" if facts.get("activity") else "Unresolved",
+    requirement("activity", "Business activity", "Applicable" if facts.get("activity") else "Missing",
                 "Activity is needed to describe the enterprise." if not facts.get("activity") else "Activity supplied.")
     investment_unit = facts.get("investment_unit", "crore")
     turnover_unit = facts.get("turnover_unit", "crore")
-    requirement("investment", "Investment basis", "Applicable" if investment is not None else "Unresolved",
+    requirement("investment", "Investment basis", "Applicable" if investment is not None else "Missing",
                 "Investment basis is unresolved." if investment is None else f"Investment supplied in {investment_unit}.")
-    requirement("turnover", "Turnover basis", "Applicable" if turnover is not None else "Unresolved",
+    requirement("turnover", "Turnover basis", "Applicable" if turnover is not None else "Missing",
                 "Turnover basis is unresolved." if turnover is None else f"Turnover supplied in {turnover_unit}.")
 
     gst_status = "Unresolved"
@@ -132,9 +132,9 @@ def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
         gst_source,
     )
 
-    pan_status = "Applicable" if facts.get("pan") else "Unresolved"
+    pan_status = "Applicable" if facts.get("pan") else "Missing"
     requirement("pan", "PAN", pan_status, "PAN is missing." if not facts.get("pan") else "PAN supplied.", bool(facts.get("pan_verified", False)))
-    aadhaar_status = "Applicable" if facts.get("aadhaar") else "Unresolved"
+    aadhaar_status = "Applicable" if facts.get("aadhaar") else "Missing"
     requirement("aadhaar", "Aadhaar", aadhaar_status, "Aadhaar confirmation is missing." if not facts.get("aadhaar") else "Aadhaar confirmation supplied.", bool(facts.get("aadhaar_verified", False)))
 
     documents = []

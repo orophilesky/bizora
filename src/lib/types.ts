@@ -1,6 +1,7 @@
 export type RequirementStatus =
   | "Applicable"
   | "Conditional"
+  | "Missing"
   | "Not applicable"
   | "Unresolved";
 

@@ -405,7 +405,10 @@ def chat_endpoint(
                         "rules context supplied below. Never calculate or infer "
                         "the MSME category or GST status; use the backend values "
                         "as authoritative. "
-                        "below. For special-category states and compulsory "
+                        "When the user gives only a business name, do not guess "
+                        "whether it is manufacturing or trading; ask which one "
+                        "it is. "
+                        "For special-category states and compulsory "
                         "registration cases, explain that they are separate and ask "
                         "for the required confirmation."
                     ),

@@ -16,7 +16,9 @@ import BrandLogo from "./BrandLogo";
 type ChatMessage = { role: "ai" | "user"; text: string };
 type VoiceState = "idle" | "recording" | "processing";
 
-const initialFacts: Facts = {
+const initialFacts: Facts = {};
+
+const demoFacts: Facts = {
   activity: "Retail",
   organisation_type: "Proprietorship",
   investment_cr: 1.2,
@@ -32,36 +34,37 @@ const initialFacts: Facts = {
 };
 
 const scenarios: Array<{ label: string; facts: Facts }> = [
-  { label: "Micro case", facts: initialFacts },
+  { label: "Micro case", facts: demoFacts },
   {
     label: "Turnover change to Small",
-    facts: { ...initialFacts, turnover_cr: 12 },
+    facts: { ...demoFacts, turnover_cr: 12 },
   },
   {
     label: "Missing PAN",
-    facts: { ...initialFacts, pan: null, pan_verified: false },
+    facts: { ...demoFacts, pan: null, pan_verified: false },
   },
   {
     label: "GST conflict escalation",
-    facts: { ...initialFacts, turnover_cr: 50, gstin: null, gst_verified: false },
+    facts: { ...demoFacts, turnover_cr: 50, gstin: null, gst_verified: false },
   },
   {
     label: "Out of MSME limits",
-    facts: { ...initialFacts, investment_cr: 130, turnover_cr: 550 },
+    facts: { ...demoFacts, investment_cr: 130, turnover_cr: 550 },
   },
   {
     label: "Unclear investment basis",
-    facts: { ...initialFacts, investment_cr: undefined },
+    facts: { ...demoFacts, investment_cr: undefined },
   },
   {
     label: "Already registered",
-    facts: { ...initialFacts, already_registered: true },
+    facts: { ...demoFacts, already_registered: true },
   },
 ];
 
 const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 
 const greetingPattern = /^(?:hello|hi|hey|namaste|namaskar)(?:\s+(?:there|ji|bhai|didi))?$/i;
+const newBusinessPattern = /^(?:new|naya)\s+(?:business|kaam)(?:\s+(?:start|shuru|chalu))?$/i;
 
 const formatAmount = (value: number, unit: "lakh" | "crore" | undefined) => {
   const displayValue = unit === "lakh" ? value * 100 : value;
@@ -167,6 +170,23 @@ export default function BizoraApp() {
     setMessages((current) => [...current, { role: "user", text }]);
     setInput("");
     const normalizedText = text.trim().replace(/[!.,?]+$/, "");
+    if (newBusinessPattern.test(normalizedText)) {
+      setFacts({});
+      setProvidedFacts({});
+      setPack(null);
+      packRef.current = null;
+      setPreviousCategory(null);
+      setError("");
+      setMessages((current) => [
+        ...current,
+        {
+          role: "ai",
+          text: "Naya business shuru kar rahe hain. Business manufacturing hai ya trading?",
+        },
+      ]);
+      await evaluateFacts({});
+      return;
+    }
     if (greetingPattern.test(normalizedText)) {
       setError("");
       setMessages((current) => [
@@ -259,6 +279,11 @@ export default function BizoraApp() {
   };
 
   const applyScenario = (scenario: (typeof scenarios)[number]) => {
+    setFacts({});
+    setProvidedFacts({});
+    setPack(null);
+    packRef.current = null;
+    setPreviousCategory(null);
     setMessages((current) => [
       ...current,
       { role: "user", text: `Scenario: ${scenario.label}` },
@@ -436,6 +461,7 @@ export default function BizoraApp() {
     if (status === "Applicable") return "82%";
     if (status === "Conditional") return "54%";
     if (status === "Unresolved") return "68%";
+    if (status === "Missing") return "68%";
     return "24%";
   };
 

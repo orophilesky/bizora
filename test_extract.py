@@ -63,6 +63,35 @@ class ExtractUnitTests(unittest.TestCase):
         )
         self.assertEqual(turnover_requirement["reason"], "Turnover supplied in lakh.")
 
+    def test_exact_kurkure_message_uses_only_user_values(self) -> None:
+        text = "kurkure business, investement 1 cr, turnover 15cr"
+        result = parse(text)
+
+        self.assertEqual(result["facts"]["investment_cr"], 1)
+        self.assertEqual(result["facts"]["turnover_cr"], 15)
+        self.assertNotIn("activity", result["facts"])
+        self.assertNotIn("organisation_type", result["facts"])
+        self.assertEqual(result["changes"], {
+            "investment_cr": 1,
+            "investment_unit": "crore",
+            "turnover_cr": 15,
+            "turnover_unit": "crore",
+        })
+
+        pack = evaluate(result["facts"])
+        requirements = {
+            item["key"]: item["status"] for item in pack["requirements"]
+        }
+        self.assertEqual(requirements["activity"], "Missing")
+        self.assertEqual(requirements["organisation"], "Missing")
+        self.assertEqual(requirements["investment"], "Applicable")
+        self.assertEqual(requirements["turnover"], "Applicable")
+
+    def test_sc_st_is_not_treated_as_special_category_state(self) -> None:
+        result = parse("SC/ST")
+
+        self.assertNotIn("state_category", result["facts"])
+
 
 if __name__ == "__main__":
     unittest.main()
