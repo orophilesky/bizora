@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import hashlib
 import json
-import logging
 import os
+import threading
+import time
+from collections import deque
 
 import firebase_admin
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
+from firebase_admin import exceptions as firebase_exceptions
 from fastapi import FastAPI
 from fastapi import Depends, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,21 +22,12 @@ from engine import RULES, evaluate
 from extract import parse
 
 
-app = FastAPI(title="Bizora deterministic guidance API")
-logger = logging.getLogger(__name__)
-
-frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
-cors_origins = [frontend_url] if frontend_url else []
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
+MAX_MESSAGE_CHARS = 4000
+CHAT_RATE_LIMIT = 10
+CHAT_RATE_WINDOW_SECONDS = 60
+VOICE_RATE_LIMIT = 5
+VOICE_RATE_WINDOW_SECONDS = 60
 TRANSCRIPTION_PROMPT = (
     "Indian accent, Hindi and Hinglish business speech. Output Roman Hinglish "
     "only, with Hindi words written in English letters. Use these business "
@@ -53,6 +48,74 @@ SUPPORTED_AUDIO_FORMATS = {
     "video/webm": "webm",
     "video/mp4": "mp4",
 }
+
+
+class RateLimiter:
+    def __init__(self) -> None:
+        self._timestamps: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+        self._last_cleanup = 0.0
+
+    def check(self, key: str, limit: int, window_seconds: int) -> bool:
+        now = time.monotonic()
+        cutoff = now - window_seconds
+        with self._lock:
+            if now - self._last_cleanup >= window_seconds:
+                for key, timestamps in list(self._timestamps.items()):
+                    while timestamps and timestamps[0] <= cutoff:
+                        timestamps.popleft()
+                    if not timestamps:
+                        del self._timestamps[key]
+                self._last_cleanup = now
+            timestamps = self._timestamps.setdefault(key, deque())
+            while timestamps and timestamps[0] <= cutoff:
+                timestamps.popleft()
+            if len(timestamps) >= limit:
+                return False
+            timestamps.append(now)
+            return True
+
+    def reset(self) -> None:
+        with self._lock:
+            self._timestamps.clear()
+
+
+CHAT_RATE_LIMITER = RateLimiter()
+VOICE_RATE_LIMITER = RateLimiter()
+
+
+def create_app(
+    environment: str | None = None,
+    frontend_origin: str | None = None,
+) -> FastAPI:
+    environment = (
+        environment
+        if environment is not None
+        else os.getenv("ENVIRONMENT", "")
+    ).strip().lower()
+    frontend_origin = (
+        frontend_origin
+        if frontend_origin is not None
+        else os.getenv("FRONTEND_URL", "")
+    ).strip().rstrip("/")
+    production = environment == "production"
+    application = FastAPI(
+        title="Bizora deterministic guidance API",
+        docs_url=None if production else "/docs",
+        redoc_url=None if production else "/redoc",
+        openapi_url=None if production else "/openapi.json",
+    )
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=[frontend_origin] if frontend_origin else [],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    return application
+
+
+app = create_app()
 
 
 def initialize_firebase() -> None:
@@ -76,7 +139,7 @@ def initialize_firebase() -> None:
 
 def verify_firebase_token(authorization: str = Header(default="")) -> dict:
     if not authorization:
-        return {}
+        raise HTTPException(status_code=401, detail="Firebase ID token required.")
 
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Bearer Firebase ID token required.")
@@ -87,17 +150,19 @@ def verify_firebase_token(authorization: str = Header(default="")) -> dict:
 
     try:
         initialize_firebase()
-    except RuntimeError as caught:
-        raise HTTPException(status_code=503, detail=str(caught)) from caught
+    except (RuntimeError, ValueError, firebase_exceptions.FirebaseError):
+        raise HTTPException(
+            status_code=503,
+            detail="Firebase authentication is unavailable.",
+        ) from None
 
     try:
         decoded_token = firebase_auth.verify_id_token(token)
-    except (
-        firebase_auth.InvalidIdTokenError,
-        firebase_auth.ExpiredIdTokenError,
-        firebase_auth.RevokedIdTokenError,
-    ) as caught:
-        raise HTTPException(status_code=401, detail="Invalid Firebase ID token.") from caught
+    except firebase_exceptions.FirebaseError:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid Firebase ID token.",
+        ) from None
 
     firebase_claims = decoded_token.get("firebase", {})
     if (
@@ -112,8 +177,54 @@ def verify_firebase_token(authorization: str = Header(default="")) -> dict:
     return decoded_token
 
 
+def _rate_limit_key(firebase_claims: dict) -> str:
+    uid = firebase_claims.get("uid")
+    if not isinstance(uid, str) or not uid:
+        raise HTTPException(status_code=401, detail="Firebase ID token required.")
+    return hashlib.sha256(uid.encode("utf-8")).hexdigest()
+
+
+def _enforce_rate_limit(
+    firebase_claims: dict,
+    limiter: RateLimiter,
+    limit: int,
+    window_seconds: int,
+) -> None:
+    if not limiter.check(
+        _rate_limit_key(firebase_claims),
+        limit,
+        window_seconds,
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please try again later.",
+        )
+
+
+def enforce_chat_rate_limit(
+    firebase_claims: dict = Depends(verify_firebase_token),
+) -> None:
+    _enforce_rate_limit(
+        firebase_claims,
+        CHAT_RATE_LIMITER,
+        CHAT_RATE_LIMIT,
+        CHAT_RATE_WINDOW_SECONDS,
+    )
+
+
+def enforce_voice_rate_limit(
+    firebase_claims: dict = Depends(verify_firebase_token),
+) -> None:
+    _enforce_rate_limit(
+        firebase_claims,
+        VOICE_RATE_LIMITER,
+        VOICE_RATE_LIMIT,
+        VOICE_RATE_WINDOW_SECONDS,
+    )
+
+
 class ParseRequest(BaseModel):
-    text: str
+    text: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     current_facts: dict = Field(default_factory=dict)
 
 
@@ -122,7 +233,7 @@ class EvaluateRequest(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    text: str
+    text: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     current_facts: dict = Field(default_factory=dict)
     provided_facts: dict = Field(default_factory=dict)
 
@@ -130,6 +241,7 @@ class ChatRequest(BaseModel):
 @app.post("/api/parse")
 def parse_endpoint(
     request: ParseRequest,
+    _: dict = Depends(verify_firebase_token),
 ) -> dict:
     return parse(request.text, request.current_facts)
 
@@ -137,6 +249,7 @@ def parse_endpoint(
 @app.post("/api/evaluate")
 def evaluate_endpoint(
     request: EvaluateRequest,
+    _: dict = Depends(verify_firebase_token),
 ) -> dict:
     return evaluate(request.facts)
 
@@ -144,7 +257,7 @@ def evaluate_endpoint(
 @app.post("/api/transcribe")
 async def transcribe_endpoint(
     file: UploadFile = File(...),
-    _: dict = Depends(verify_firebase_token),
+    _: None = Depends(enforce_voice_rate_limit),
 ) -> dict:
     received_content_type = file.content_type
     normalized_content_type = (
@@ -154,10 +267,6 @@ async def transcribe_endpoint(
     )
     recording_extension = SUPPORTED_AUDIO_FORMATS.get(normalized_content_type)
     if recording_extension is None:
-        logger.warning(
-            "Unsupported audio format: received content-type %r",
-            received_content_type,
-        )
         raise HTTPException(status_code=415, detail="Unsupported audio format.")
 
     try:
@@ -193,11 +302,11 @@ async def transcribe_endpoint(
             response_format="json",
             language="hi",
         )
-    except OpenAIError as caught:
+    except OpenAIError:
         raise HTTPException(
             status_code=502,
-            detail=f"Transcription request failed: {caught}",
-        ) from caught
+            detail="Transcription request failed.",
+        ) from None
 
     transcript = response.text.strip()
     if not transcript:
@@ -212,6 +321,7 @@ async def transcribe_endpoint(
 @app.post("/api/chat")
 def chat_endpoint(
     request: ChatRequest,
+    _: None = Depends(enforce_chat_rate_limit),
 ) -> dict:
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
@@ -229,6 +339,7 @@ def chat_endpoint(
 
     facts = request.current_facts
     provided_facts = request.provided_facts
+    deterministic_pack = evaluate(facts)
     gst_rules = json.dumps(
         RULES["gst_registration"],
         ensure_ascii=False,
@@ -267,7 +378,10 @@ def chat_endpoint(
                         "call a detail 'Provided' unless it appears in the facts "
                         "explicitly provided by the user. If a detail is absent, ask "
                         "for it instead of inventing it. Never calculate or infer "
-                        "GST thresholds. Use only the GST rules context supplied "
+                        "GST thresholds. Use only the deterministic pack and GST "
+                        "rules context supplied below. Never calculate or infer "
+                        "the MSME category or GST status; use the backend values "
+                        "as authoritative. "
                         "below. For special-category states and compulsory "
                         "registration cases, explain that they are separate and ask "
                         "for the required confirmation."
@@ -286,16 +400,20 @@ def chat_endpoint(
                     "content": f"GST rules context: {gst_rules}",
                 },
                 {
+                    "role": "system",
+                    "content": f"Deterministic backend pack: {deterministic_pack}",
+                },
+                {
                     "role": "user",
                     "content": request.text,
                 },
             ],
         )
-    except OpenAIError as caught:
+    except OpenAIError:
         raise HTTPException(
             status_code=502,
-            detail=f"LLM request failed: {caught}",
-        ) from caught
+            detail="LLM request failed.",
+        ) from None
 
     if not response.choices:
         raise HTTPException(

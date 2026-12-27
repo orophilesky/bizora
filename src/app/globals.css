@@ -263,7 +263,7 @@ a {
 }
 
 .login-card h2 {
-  margin: 0;
+  margin: 24px 0 0;
   font-size: 32px;
   letter-spacing: -0.03em;
 }
@@ -271,6 +271,32 @@ a {
 .login-card > p {
   margin: 8px 0 32px;
   color: var(--body);
+}
+
+.auth-mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #f3f4f6;
+}
+
+.auth-mode-switch button {
+  min-height: 38px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--body);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.auth-mode-switch button.active {
+  color: var(--ink);
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
 .login-card label {
@@ -452,6 +478,8 @@ a {
 .hero-actions {
   animation: hero-reveal 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+
 
 .hero-kicker {
   animation-delay: 0.12s;

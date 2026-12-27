@@ -12,17 +12,19 @@ import main
 class TranscribeEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
         self.client = TestClient(main.app)
+        main.VOICE_RATE_LIMITER.reset()
 
     def tearDown(self) -> None:
         main.app.dependency_overrides.clear()
+        main.VOICE_RATE_LIMITER.reset()
 
-    def test_transcribe_allows_missing_firebase_token(self) -> None:
+    def test_transcribe_rejects_missing_firebase_token(self) -> None:
         response = self.client.post(
             "/api/transcribe",
             files={"file": ("recording.txt", b"audio", "text/plain")},
         )
 
-        self.assertEqual(response.status_code, 415)
+        self.assertEqual(response.status_code, 401)
 
     def test_firebase_verifier_rejects_anonymous_tokens(self) -> None:
         with (
@@ -57,7 +59,9 @@ class TranscribeEndpointTests(unittest.TestCase):
         self.assertIs(result, decoded_token)
 
     def test_transcribe_uses_groq_whisper_with_business_prompt(self) -> None:
-        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {}
+        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {
+            "uid": "test-user"
+        }
 
         with (
             patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
@@ -86,7 +90,9 @@ class TranscribeEndpointTests(unittest.TestCase):
     def test_transcribe_normalizes_content_types_and_matches_groq_extension(
         self,
     ) -> None:
-        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {}
+        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {
+            "uid": "test-user"
+        }
         formats = {
             "audio/webm": "webm",
             "audio/mp4": "mp4",
@@ -109,6 +115,7 @@ class TranscribeEndpointTests(unittest.TestCase):
             )
             for content_type, extension in formats.items():
                 with self.subTest(content_type=content_type):
+                    main.VOICE_RATE_LIMITER.reset()
                     response = self.client.post(
                         "/api/transcribe",
                         files={
@@ -130,31 +137,31 @@ class TranscribeEndpointTests(unittest.TestCase):
                         (f"recording.{extension}", b"audio", content_type),
                     )
 
-    def test_transcribe_logs_received_content_type_for_unsupported_format(
+    def test_transcribe_rejects_unsupported_format_without_echoing_content_type(
         self,
     ) -> None:
-        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {}
+        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {
+            "uid": "test-user"
+        }
 
-        with patch("main.logger.warning") as warning:
-            response = self.client.post(
-                "/api/transcribe",
-                files={
-                    "file": (
-                        "recording.bin",
-                        b"audio",
-                        "application/octet-stream; codecs=unknown",
-                    )
-                },
-            )
-
-        self.assertEqual(response.status_code, 415)
-        warning.assert_called_once_with(
-            "Unsupported audio format: received content-type %r",
-            "application/octet-stream; codecs=unknown",
+        response = self.client.post(
+            "/api/transcribe",
+            files={
+                "file": (
+                    "recording.bin",
+                    b"audio",
+                    "application/octet-stream; codecs=unknown",
+                )
+            },
         )
 
+        self.assertEqual(response.status_code, 415)
+        self.assertNotIn("application/octet-stream", response.text)
+
     def test_transcribe_rejects_audio_over_size_limit(self) -> None:
-        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {}
+        main.app.dependency_overrides[main.verify_firebase_token] = lambda: {
+            "uid": "test-user"
+        }
 
         with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
             response = self.client.post(

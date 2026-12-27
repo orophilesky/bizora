@@ -64,6 +64,7 @@ Set backend environment variables before starting FastAPI:
 
 ```env
 FRONTEND_URL=http://localhost:3000
+ENVIRONMENT=development
 OPENAI_API_KEY=
 OPENAI_MODEL=
 FIREBASE_SERVICE_ACCOUNT_JSON=
@@ -85,9 +86,11 @@ Local URLs:
 - API docs: http://localhost:8000/docs
 
 The `/app` route is protected in the browser with Firebase Authentication.
-The frontend does not currently attach a Firebase ID token to API requests,
-and the FastAPI endpoints for parse, evaluate, and chat do not enforce backend
-authentication.
+The frontend sends a Firebase ID token on every API request, and all FastAPI
+endpoints require a valid Firebase ID token.
+
+Chat and voice requests have per-user rate limits. Chat messages are limited to
+4,000 characters, and uploaded audio is limited to 10 MB.
 
 ## Environment variable reference
 
@@ -111,6 +114,8 @@ Set:
 Set:
 
 - `FRONTEND_URL`: exact deployed frontend origin, used for CORS.
+- `ENVIRONMENT`: set to `production` to disable `/docs`, `/redoc`, and
+  `/openapi.json`.
 - `OPENAI_API_KEY`: server-only API key.
 - `OPENAI_MODEL`: server-only Groq model name.
 - `FIREBASE_SERVICE_ACCOUNT_JSON`: complete Firebase Admin service account JSON.
@@ -125,6 +130,9 @@ Vercel, because those are backend secrets.
 - Use only `NEXT_PUBLIC_*` variables for values intentionally exposed to the
   browser.
 - Keep `OPENAI_API_KEY` and `FIREBASE_SERVICE_ACCOUNT_JSON` server-only.
+- CORS accepts only the exact `FRONTEND_URL` origin.
+- API errors return generic messages; sensitive provider error details are not
+  returned to the browser or logged by Bizora.
 - Firebase Web app configuration is client configuration, but service account
   credentials are secrets.
 - Rotate any credential immediately if it is accidentally committed or shared.

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { FirebaseError } from "firebase/app";
 import {
   GoogleAuthProvider,
+  createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -15,6 +16,7 @@ import BrandLogo from "./BrandLogo";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [mode, setMode] = useState<"login" | "signup">("login");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,7 +33,11 @@ export default function LoginPage() {
     const password = String(form.get("password") || "");
 
     try {
-      await signInWithEmailAndPassword(getFirebaseAuth(), email, password);
+      if (mode === "signup") {
+        await createUserWithEmailAndPassword(getFirebaseAuth(), email, password);
+      } else {
+        await signInWithEmailAndPassword(getFirebaseAuth(), email, password);
+      }
       router.push("/app");
     } catch (caught) {
       setError(
@@ -44,6 +50,12 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function switchMode(nextMode: "login" | "signup") {
+    setMode(nextMode);
+    setError("");
+    setStatus("");
   }
 
   async function handleGoogleLogin() {
@@ -115,13 +127,35 @@ export default function LoginPage() {
           <p className="label">Welcome to Bizora</p>
           <h1 id="login-title">Continue your Udyam readiness journey.</h1>
           <p>
-            Sign in to access Bizora and keep your business guidance in one place.
+            App use karne ke liye Google ya email se login karein.
           </p>
         </div>
 
         <form className="login-card" onSubmit={handleSubmit}>
-          <h2>Login</h2>
-          <p>Enter your details to continue.</p>
+          <div className="auth-mode-switch" aria-label="Choose login or sign up">
+            <button
+              type="button"
+              className={mode === "login" ? "active" : ""}
+              onClick={() => switchMode("login")}
+              disabled={loading}
+            >
+              Login
+            </button>
+            <button
+              type="button"
+              className={mode === "signup" ? "active" : ""}
+              onClick={() => switchMode("signup")}
+              disabled={loading}
+            >
+              Sign up
+            </button>
+          </div>
+          <h2>{mode === "signup" ? "Create account" : "Login"}</h2>
+          <p>
+            {mode === "signup"
+              ? "Naye account ke liye email aur password enter karein."
+              : "Enter your details to continue."}
+          </p>
 
           <label htmlFor="email">Email address</label>
           <input
@@ -139,7 +173,7 @@ export default function LoginPage() {
             id="password"
             name="password"
             type="password"
-            autoComplete="current-password"
+            autoComplete={mode === "signup" ? "new-password" : "current-password"}
             placeholder="Enter your password"
             required
           />
@@ -148,17 +182,23 @@ export default function LoginPage() {
           {status && <p className="login-status" role="status">{status}</p>}
 
           <button type="submit" className="login-submit" disabled={loading}>
-            {loading ? "Please wait..." : "Login"}
+            {loading
+              ? "Please wait..."
+              : mode === "signup"
+                ? "Sign up"
+                : "Login"}
           </button>
 
-          <button
-            type="button"
-            className="forgot-password"
-            onClick={handleForgotPassword}
-            disabled={loading}
-          >
-            Forgot password?
-          </button>
+          {mode === "login" && (
+            <button
+              type="button"
+              className="forgot-password"
+              onClick={handleForgotPassword}
+              disabled={loading}
+            >
+              Forgot password?
+            </button>
+          )}
 
           <div className="login-divider"><span>or</span></div>
 
@@ -172,7 +212,9 @@ export default function LoginPage() {
             Continue with Google
           </button>
 
-          <span className="login-note">Use your Firebase email/password or Google account.</span>
+          <span className="login-note">
+            Google ya email/password se login ya account banayein.
+          </span>
         </form>
       </section>
     </main>
@@ -188,6 +230,10 @@ function firebaseErrorMessage(code: string) {
     case "auth/invalid-email":
     case "auth/missing-email":
       return "Enter a valid email address.";
+    case "auth/email-already-in-use":
+      return "Is email par account already exists. Login karein.";
+    case "auth/weak-password":
+      return "Password kam se kam 6 characters ka hona chahiye.";
     case "auth/popup-closed-by-user":
       return "Google login popup was closed.";
     case "auth/popup-blocked":

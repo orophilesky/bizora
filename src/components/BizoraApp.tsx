@@ -68,8 +68,11 @@ const formatAmount = (value: number, unit: "lakh" | "crore" | undefined) => {
   return `${Number(displayValue.toFixed(6))} ${unit || "crore"}`;
 };
 
-const apiHeaders = {
-  "Content-Type": "application/json",
+const getAuthHeaders = async () => {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) throw new Error("Login required.");
+  const token = await user.getIdToken();
+  return { Authorization: `Bearer ${token}` };
 };
 
 export default function BizoraApp() {
@@ -117,9 +120,13 @@ export default function BizoraApp() {
     setPreviousCategory(packRef.current?.category || null);
     try {
       if (!apiBase) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
+      const authHeaders = await getAuthHeaders();
       const response = await fetch(`${apiBase}/api/evaluate`, {
         method: "POST",
-        headers: apiHeaders,
+        headers: {
+          ...authHeaders,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({ facts: nextFacts }),
       });
       if (!response.ok) throw new Error(`Evaluate API returned ${response.status}`);
@@ -175,9 +182,13 @@ export default function BizoraApp() {
     setError("");
     try {
       if (!apiBase) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
+      const authHeaders = await getAuthHeaders();
       const response = await fetch(`${apiBase}/api/parse`, {
         method: "POST",
-        headers: apiHeaders,
+        headers: {
+          ...authHeaders,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({ text, current_facts: facts }),
       });
       if (!response.ok) throw new Error(`Parse API returned ${response.status}`);
@@ -204,9 +215,13 @@ export default function BizoraApp() {
         reply = `Please specify the unit for ${fields}: lakh, lac, crore or cr.`;
       } else {
         try {
+          const authHeaders = await getAuthHeaders();
           const chatResponse = await fetch(`${apiBase}/api/chat`, {
             method: "POST",
-            headers: apiHeaders,
+            headers: {
+              ...authHeaders,
+              "Content-Type": "application/json",
+            },
             body: JSON.stringify({
               text,
               current_facts: result.facts,
@@ -273,6 +288,7 @@ export default function BizoraApp() {
     try {
       if (!apiBase) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
       const formData = new FormData();
+      const authHeaders = await getAuthHeaders();
       const extension = getRecordingExtension(blob.type);
       if (!extension) {
         throw new Error("Unsupported recording format.");
@@ -281,6 +297,7 @@ export default function BizoraApp() {
 
       const response = await fetch(`${apiBase}/api/transcribe`, {
         method: "POST",
+        headers: authHeaders,
         body: formData,
       });
       if (!response.ok) {
